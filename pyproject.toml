@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alley-sim"
+version = "0.1.0"
+description = "Staged monocular video-to-MuJoCo alley real-to-sim pipeline"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "numpy>=1.26",
+  "opencv-python>=4.9",
+  "pillow>=10.0",
+  "plyfile>=1.0",
+  "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+sim = [
+  "matplotlib>=3.8",
+  "mujoco>=3.1",
+  "onnxruntime>=1.17",
+  "scipy>=1.11",
+]
+dev = [
+  "pytest>=8.0",
+]
+
+[project.scripts]
+alley-sim = "alley_sim.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
