@@ -107,6 +107,12 @@ An ordinary video has an unknown scale factor (1 unit in SfM/VGGT $\neq$ 1 meter
 - **v4.2 Upgrades:** Adds multi-component global mapping (`GLOMAP`), **LoMa** learned ONNX feature matching (`LOMA_B`/`LOMA_B128`, DINOv2 + CNN descriptors for low-texture/dark walls), AMD ROCm/HIP dense stereo, and a local browser sparse viewer.
 - **Why Study It:** Teaches classical bundle adjustment, feature tracks, and why **low reprojection error (0.79 px) does not guarantee good dense geometry** on textureless walls, glass/puddles, or straight-line alley drift.
 
+### 2.5 Metric Scene & Object-Scale Prior Databases (Zero-Tape Calibration)
+- **ARKitScenes** ([`apple/ARKitScenes`](https://github.com/apple/ARKitScenes), [arXiv:2111.08484](https://arxiv.org/abs/2111.08484)): ~5,000+ iPhone/iPad LiDAR captures across 1,600+ indoor scenes with stationary laser ground truth and 3D oriented bounding boxes (`dx, dy, dz`).
+- **ScanNet / ScanNet++** ([`ScanNet`](http://www.scan-net.org/), [`ScanNet++`](https://kaldir.vc.in.tum.de/scannetpp/)): 1,513+ indoor RGB-D scans and laser-verified meshes with semantic instances and 3D object boxes across rooms, hallways, and stairs.
+- **SUN RGB-D** ([`rgbd.cs.princeton.edu`](https://rgbd.cs.princeton.edu/)) & **Matterport3D** ([`niessner.github.io/Matterport`](https://niessner.github.io/Matterport/)): Indoor 3D object bounding volumes and 90 building-scale multi-story captures (stairs, landings, doorways).
+- **MetricScenes** & **Architectural Codes (NBC Part 3/4)**: Metric monocular video benchmarks against background scale collapse, paired with standard residential building priors (riser `0.15–0.175 m`, tread `0.27–0.30 m`, flight width `0.90–1.00 m`, door `0.80–0.90 × 2.10 m`) for automatic Stage 2 scaling without manual tape measurements.
+
 ---
 
 ## Module 3: Surface & Mesh Reconstruction
@@ -133,6 +139,11 @@ Once poses and point clouds exist, we need clean surfaces (flat alley floor, cri
 - **Authors:** Jiahui Huang, Zan Gojcic, Matan Atzmon, Or Litany, Sanja Fidler, Francis Williams
 - **Venue / Year:** **CVPR 2023** ([arXiv:2305.19590](https://arxiv.org/abs/2305.19590)) · [GitHub (`nv-tlabs/nksr`)](https://github.com/nv-tlabs/nksr)
 - **Core Idea:** Uses learned compactly supported neural kernels and sparse linear solvers to reconstruct smooth, watertight meshes directly from noisy oriented point clouds (as used in **GaussGym** on VGGT output).
+
+### 3.4 World Labs Atlas, Spark & Modern 3DGS Tooling
+- **World Labs Atlas & Spark (`sparkjsdev/spark`):** [Atlas Blog](https://www.worldlabs.ai/blog/atlas) · [GitHub (`sparkjsdev/spark`)](https://github.com/sparkjsdev/spark). 14B multimodal world model (open weights announced Dec 2026) reconstructing posed RGB-D (`images2PosedRGBD`) and 3DGS worlds from sparse views; Spark (MIT) integrates `SplatMesh` as a first-class Three.js `THREE.Object3D` node alongside polygon meshes.
+- **Compact Neural Appearance (`efficient-gaussian-appearance`):** [Project Page](https://fhahlbohm.github.io/efficient-gaussian-appearance/). Compresses view-dependent 3DGS appearance via per-primitive latents + tiny MLP instead of heavy spherical harmonics.
+- **Platform Renderers & Non-CUDA Trainers:** **MetalGauss** ([`nandometzger/metal-gauss`](https://github.com/nandometzger/metal-gauss)) for Apple Silicon MPS training, and **NVIDIA `vk_splatting`** ([`nvpro-samples/vk_gaussian_splatting`](https://github.com/nvpro-samples/vk_gaussian_splatting)) for Vulkan RTX/AMD RADV rendering.
 
 ---
 

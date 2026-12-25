@@ -42,16 +42,6 @@ Implements the first 5 stages of a phone-video-to-MuJoCo loop (`Capture → COLM
 
 ---
 
-## 5. Additional Reconstruction, Splatting & Viewer Resources
-
-- **COLMAP (v4.2+):** [colmap.github.io](https://colmap.github.io/index.html) · [GitHub (`colmap/colmap`)](https://github.com/colmap/colmap). General-purpose SfM and MVS pipeline; v4.2 adds multi-component global mapping (`GLOMAP`), `LoMa` learned ONNX feature matching (`LOMA_B` / `LOMA_B128`), AMD ROCm/HIP dense stereo, and a built-in local sparse viewer. Useful as a learned-matching SfM upgrade when feed-forward poses drift on dark or repetitive indoor stairs/corridors.
-- **World Labs Atlas & Spark (`sparkjsdev/spark`):** [Atlas Blog](https://www.worldlabs.ai/blog/atlas) · [GitHub (`sparkjsdev/spark`)](https://github.com/sparkjsdev/spark). Atlas generates/reconstructs explorable 3DGS worlds from sparse images, while **Spark** (MIT) is an open-source Three.js + WebGL2 Gaussian splat renderer treating `SplatMesh` as a standard `THREE.Object3D` alongside polygon meshes—useful for an interactive browser viewer inspecting reconstructed splats next to MuJoCo collision walls.
-- **MetalGauss (`nandometzger/metal-gauss`):** [GitHub (`nandometzger/metal-gauss`)](https://github.com/nandometzger/metal-gauss). CUDA-free, Metal-native differentiable 3D Gaussian Splatting optimizer for Apple Silicon (`PyTorch MPS`), useful as a non-CUDA 3DGS reference if running local Gaussian refinement on macOS.
-- **Compact Neural Appearance Models for 3DGS:** [Project Page (`fhahlbohm.github.io/efficient-gaussian-appearance`)](https://fhahlbohm.github.io/efficient-gaussian-appearance/). Replaces bulky spherical-harmonic coefficients with compact per-primitive latent codes + tiny shared MLP, relevant if v2 adds memory-bounded 3DGS rendering (`R7`).
-- **3DGS Engine & Renderer Ecosystem:** [RadianceFields Engine Support Matrix](https://radiancefields.com/3d-gaussian-splatting-engine-support) and **NVIDIA `vk_splatting`** (Vulkan rasterizer supporting RTX & AMD RADV) for tracking cross-platform 3DGS viewer compatibility.
-
----
-
 ## 3. GitHub: `huytrao/Video-to-terrain`
 
 - **Repository:** [github.com/huytrao/Video-to-terrain](https://github.com/huytrao/Video-to-terrain#demo-videos)
@@ -88,3 +78,26 @@ While its domain is furniture assembly rather than outdoor locomotion, three eng
 1. **Interactive Web 3D Visualization (Three.js + FastAPI):** A clean pattern for inspecting reconstructed camera trajectories, terrain heightfields, and obstacle bounding boxes before or alongside MuJoCo launch.
 2. **Remote GPU Execution (Modal):** A practical alternative/complement to local GPUs or Kaggle for running heavy video-to-3D foundation models on demand.
 3. **Structured Object Decomposition & Reproducible Eval:** Shows how combining SAM-based video mask tracking with schema-validated metadata and deterministic regression fixtures keeps a multi-model video pipeline testable.
+
+---
+
+## 5. Additional Reconstruction, Splatting & Viewer Resources
+
+- **COLMAP (v4.2+):** [colmap.github.io](https://colmap.github.io/index.html) · [GitHub (`colmap/colmap`)](https://github.com/colmap/colmap). General-purpose SfM and MVS pipeline; v4.2 adds multi-component global mapping (`GLOMAP`), `LoMa` learned ONNX feature matching (`LOMA_B` / `LOMA_B128`, DINOv2 + CNN descriptors), AMD ROCm/HIP dense stereo, and a built-in local sparse viewer. Useful as a learned-matching SfM upgrade when feed-forward poses drift on dark or repetitive indoor stairs/corridors.
+- **World Labs Atlas & Spark (`sparkjsdev/spark`):** [Atlas Blog](https://www.worldlabs.ai/blog/atlas) · [GitHub (`sparkjsdev/spark`)](https://github.com/sparkjsdev/spark). Atlas (14B multimodal world model, open weights announced Dec 2026) reconstructs/generates posed RGB-D (`images2PosedRGBD`) and 3DGS worlds from sparse images/video, while **Spark** (MIT) is an open-source Three.js + WebGL2 Gaussian splat renderer treating `SplatMesh` as a standard `THREE.Object3D` alongside polygon meshes—useful for an interactive browser viewer inspecting reconstructed splats next to MuJoCo collision walls.
+- **MetalGauss (`nandometzger/metal-gauss`):** [GitHub (`nandometzger/metal-gauss`)](https://github.com/nandometzger/metal-gauss). CUDA-free, Metal-native differentiable 3D Gaussian Splatting optimizer for Apple Silicon (`PyTorch MPS`), useful as a non-CUDA 3DGS reference if running local Gaussian refinement on macOS (not needed on Windows CPU / Colab T4 CUDA).
+- **Compact Neural Appearance Models for 3DGS:** [Project Page (`fhahlbohm.github.io/efficient-gaussian-appearance`)](https://fhahlbohm.github.io/efficient-gaussian-appearance/). Replaces bulky spherical-harmonic coefficients with compact per-primitive latent codes + tiny shared MLP, relevant if v2 adds memory-bounded 3DGS rendering (`R7`).
+- **3DGS Engine & Renderer Ecosystem:** [RadianceFields Engine Support Matrix](https://radiancefields.com/3d-gaussian-splatting-engine-support) and **NVIDIA `vk_splatting` (`nvpro-samples/vk_gaussian_splatting`)** (Vulkan rasterizer supporting RTX & AMD RADV) for cross-platform 3DGS visualization.
+
+---
+
+## 6. 3D Scene, Object-Scale & Architectural Prior Databases (Zero-Tape-Measure Calibration)
+
+Because HawksEye recovers metric scale **without manual tape measurements**, Stage 2 scale estimation and Stage 5 cross-checks rely on real-world metric 3D object-dimension datasets and architectural standards:
+
+- **ARKitScenes:** [GitHub (`apple/ARKitScenes`)](https://github.com/apple/ARKitScenes) · [arXiv:2111.08484](https://arxiv.org/abs/2111.08484). ~5,000+ iPhone/iPad LiDAR RGB-D captures across 1,600+ indoor scenes with stationary laser ground truth and manually labeled 3D oriented bounding boxes (`dx, dy, dz`) for furniture and indoor fixtures; also used as a source domain in GaussGym.
+- **ScanNet / ScanNet++:** [ScanNet](http://www.scan-net.org/) · [ScanNet++ (`kaldir.vc.in.tum.de/scannetpp`)](https://kaldir.vc.in.tum.de/scannetpp/). 1,513+ posed RGB-D indoor scans (plus high-res iPhone/FARO laser scans in ScanNet++) with instance meshes and metric 3D bounding boxes across hallways, rooms, and staircases.
+- **SUN RGB-D:** [rgbd.cs.princeton.edu](https://rgbd.cs.princeton.edu/). ~10,335 RGB-D indoor frames with full 3D oriented bounding box extents (`dx, dy, dz`) and semantic labels.
+- **Matterport3D:** [niessner.github.io/Matterport](https://niessner.github.io/Matterport/). 90 building-scale multi-story indoor environments (10,800 panoramic RGB-D views) covering stairs, landings, doors, and corridors.
+- **MetricScenes:** Zero-shot metric video benchmark designed to prevent background scale-collapse in monocular depth models across indoor/outdoor trajectories.
+- **Architectural & Building-Code Priors (NBC Part 3/4 & BIS):** Standard residential building dimensions for features directly visible in stairwell/corridor footage—stair riser height (`0.15–0.175 m` typical, `<= 0.19 m` max), tread depth (`0.27–0.30 m` typical, `>= 0.25 m` min), flight width (`0.90–1.00 m`), headroom (`>= 2.20 m`), and interior door size (`0.80–0.90 m` wide × `2.10 m` high).
