@@ -1,0 +1,344 @@
+{
+  "source_video": "VID20261225012616.mp4",
+  "total_source_frames": 1367,
+  "num_sampled_frames": 48,
+  "max_short_edge": 504,
+  "frames": [
+    {
+      "frame_id": 0,
+      "filename": "frame_0000.png",
+      "source_frame_idx": 14,
+      "timestamp_s": 0.2408,
+      "blur_score": 50.326
+    },
+    {
+      "frame_id": 1,
+      "filename": "frame_0001.png",
+      "source_frame_idx": 28,
+      "timestamp_s": 0.4817,
+      "blur_score": 21.415
+    },
+    {
+      "frame_id": 2,
+      "filename": "frame_0002.png",
+      "source_frame_idx": 60,
+      "timestamp_s": 1.0322,
+      "blur_score": 11.922
+    },
+    {
+      "frame_id": 3,
+      "filename": "frame_0003.png",
+      "source_frame_idx": 112,
+      "timestamp_s": 1.9268,
+      "blur_score": 22.698
+    },
+    {
+      "frame_id": 4,
+      "filename": "frame_0004.png",
+      "source_frame_idx": 122,
+      "timestamp_s": 2.0988,
+      "blur_score": 196.532
+    },
+    {
+      "frame_id": 5,
+      "filename": "frame_0005.png",
+      "source_frame_idx": 169,
+      "timestamp_s": 2.9074,
+      "blur_score": 9.737
+    },
+    {
+      "frame_id": 6,
+      "filename": "frame_0006.png",
+      "source_frame_idx": 180,
+      "timestamp_s": 3.0966,
+      "blur_score": 21.215
+    },
+    {
+      "frame_id": 7,
+      "filename": "frame_0007.png",
+      "source_frame_idx": 206,
+      "timestamp_s": 3.5439,
+      "blur_score": 25.222
+    },
+    {
+      "frame_id": 8,
+      "filename": "frame_0008.png",
+      "source_frame_idx": 255,
+      "timestamp_s": 4.3868,
+      "blur_score": 16.578
+    },
+    {
+      "frame_id": 9,
+      "filename": "frame_0009.png",
+      "source_frame_idx": 262,
+      "timestamp_s": 4.5073,
+      "blur_score": 35.24
+    },
+    {
+      "frame_id": 10,
+      "filename": "frame_0010.png",
+      "source_frame_idx": 300,
+      "timestamp_s": 5.161,
+      "blur_score": 12.394
+    },
+    {
+      "frame_id": 11,
+      "filename": "frame_0011.png",
+      "source_frame_idx": 329,
+      "timestamp_s": 5.6599,
+      "blur_score": 10.532
+    },
+    {
+      "frame_id": 12,
+      "filename": "frame_0012.png",
+      "source_frame_idx": 360,
+      "timestamp_s": 6.1932,
+      "blur_score": 11.982
+    },
+    {
+      "frame_id": 13,
+      "filename": "frame_0013.png",
+      "source_frame_idx": 374,
+      "timestamp_s": 6.434,
+      "blur_score": 9.178
+    },
+    {
+      "frame_id": 14,
+      "filename": "frame_0014.png",
+      "source_frame_idx": 426,
+      "timestamp_s": 7.3286,
+      "blur_score": 34.15
+    },
+    {
+      "frame_id": 15,
+      "filename": "frame_0015.png",
+      "source_frame_idx": 428,
+      "timestamp_s": 7.363,
+      "blur_score": 35.985
+    },
+    {
+      "frame_id": 16,
+      "filename": "frame_0016.png",
+      "source_frame_idx": 460,
+      "timestamp_s": 7.9135,
+      "blur_score": 34.401
+    },
+    {
+      "frame_id": 17,
+      "filename": "frame_0017.png",
+      "source_frame_idx": 488,
+      "timestamp_s": 8.3952,
+      "blur_score": 30.678
+    },
+    {
+      "frame_id": 18,
+      "filename": "frame_0018.png",
+      "source_frame_idx": 540,
+      "timestamp_s": 9.2898,
+      "blur_score": 31.611
+    },
+    {
+      "frame_id": 19,
+      "filename": "frame_0019.png",
+      "source_frame_idx": 541,
+      "timestamp_s": 9.307,
+      "blur_score": 26.067
+    },
+    {
+      "frame_id": 20,
+      "filename": "frame_0020.png",
+      "source_frame_idx": 591,
+      "timestamp_s": 10.1672,
+      "blur_score": 20.103
+    },
+    {
+      "frame_id": 21,
+      "filename": "frame_0021.png",
+      "source_frame_idx": 601,
+      "timestamp_s": 10.3392,
+      "blur_score": 19.967
+    },
+    {
+      "frame_id": 22,
+      "filename": "frame_0022.png",
+      "source_frame_idx": 651,
+      "timestamp_s": 11.1993,
+      "blur_score": 18.322
+    },
+    {
+      "frame_id": 23,
+      "filename": "frame_0023.png",
+      "source_frame_idx": 660,
+      "timestamp_s": 11.3542,
+      "blur_score": 15.347
+    },
+    {
+      "frame_id": 24,
+      "filename": "frame_0024.png",
+      "source_frame_idx": 683,
+      "timestamp_s": 11.7499,
+      "blur_score": 11.412
+    },
+    {
+      "frame_id": 25,
+      "filename": "frame_0025.png",
+      "source_frame_idx": 720,
+      "timestamp_s": 12.3864,
+      "blur_score": 10.871
+    },
+    {
+      "frame_id": 26,
+      "filename": "frame_0026.png",
+      "source_frame_idx": 740,
+      "timestamp_s": 12.7304,
+      "blur_score": 9.547
+    },
+    {
+      "frame_id": 27,
+      "filename": "frame_0027.png",
+      "source_frame_idx": 780,
+      "timestamp_s": 13.4186,
+      "blur_score": 9.578
+    },
+    {
+      "frame_id": 28,
+      "filename": "frame_0028.png",
+      "source_frame_idx": 818,
+      "timestamp_s": 14.0723,
+      "blur_score": 8.369
+    },
+    {
+      "frame_id": 29,
+      "filename": "frame_0029.png",
+      "source_frame_idx": 840,
+      "timestamp_s": 14.4508,
+      "blur_score": 11.779
+    },
+    {
+      "frame_id": 30,
+      "filename": "frame_0030.png",
+      "source_frame_idx": 867,
+      "timestamp_s": 14.9153,
+      "blur_score": 7.114
+    },
+    {
+      "frame_id": 31,
+      "filename": "frame_0031.png",
+      "source_frame_idx": 900,
+      "timestamp_s": 15.483,
+      "blur_score": 12.502
+    },
+    {
+      "frame_id": 32,
+      "filename": "frame_0032.png",
+      "source_frame_idx": 929,
+      "timestamp_s": 15.9819,
+      "blur_score": 5.508
+    },
+    {
+      "frame_id": 33,
+      "filename": "frame_0033.png",
+      "source_frame_idx": 960,
+      "timestamp_s": 16.5152,
+      "blur_score": 11.92
+    },
+    {
+      "frame_id": 34,
+      "filename": "frame_0034.png",
+      "source_frame_idx": 987,
+      "timestamp_s": 16.9797,
+      "blur_score": 8.209
+    },
+    {
+      "frame_id": 35,
+      "filename": "frame_0035.png",
+      "source_frame_idx": 1020,
+      "timestamp_s": 17.5474,
+      "blur_score": 10.882
+    },
+    {
+      "frame_id": 36,
+      "filename": "frame_0036.png",
+      "source_frame_idx": 1048,
+      "timestamp_s": 18.0291,
+      "blur_score": 9.231
+    },
+    {
+      "frame_id": 37,
+      "filename": "frame_0037.png",
+      "source_frame_idx": 1080,
+      "timestamp_s": 18.5796,
+      "blur_score": 14.647
+    },
+    {
+      "frame_id": 38,
+      "filename": "frame_0038.png",
+      "source_frame_idx": 1102,
+      "timestamp_s": 18.958,
+      "blur_score": 16.953
+    },
+    {
+      "frame_id": 39,
+      "filename": "frame_0039.png",
+      "source_frame_idx": 1127,
+      "timestamp_s": 19.3881,
+      "blur_score": 38.849
+    },
+    {
+      "frame_id": 40,
+      "filename": "frame_0040.png",
+      "source_frame_idx": 1142,
+      "timestamp_s": 19.6462,
+      "blur_score": 23.791
+    },
+    {
+      "frame_id": 41,
+      "filename": "frame_0041.png",
+      "source_frame_idx": 1169,
+      "timestamp_s": 20.1107,
+      "blur_score": 33.335
+    },
+    {
+      "frame_id": 42,
+      "filename": "frame_0042.png",
+      "source_frame_idx": 1200,
+      "timestamp_s": 20.644,
+      "blur_score": 13.333
+    },
+    {
+      "frame_id": 43,
+      "filename": "frame_0043.png",
+      "source_frame_idx": 1252,
+      "timestamp_s": 21.5385,
+      "blur_score": 12.463
+    },
+    {
+      "frame_id": 44,
+      "filename": "frame_0044.png",
+      "source_frame_idx": 1268,
+      "timestamp_s": 21.8138,
+      "blur_score": 24.261
+    },
+    {
+      "frame_id": 45,
+      "filename": "frame_0045.png",
+      "source_frame_idx": 1297,
+      "timestamp_s": 22.3127,
+      "blur_score": 34.173
+    },
+    {
+      "frame_id": 46,
+      "filename": "frame_0046.png",
+      "source_frame_idx": 1337,
+      "timestamp_s": 23.0008,
+      "blur_score": 92.633
+    },
+    {
+      "frame_id": 47,
+      "filename": "frame_0047.png",
+      "source_frame_idx": 1366,
+      "timestamp_s": 23.4997,
+      "blur_score": 116.53
+    }
+  ]
+}

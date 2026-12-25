@@ -42,6 +42,16 @@ Implements the first 5 stages of a phone-video-to-MuJoCo loop (`Capture → COLM
 
 ---
 
+## 5. Additional Reconstruction, Splatting & Viewer Resources
+
+- **COLMAP (v4.2+):** [colmap.github.io](https://colmap.github.io/index.html) · [GitHub (`colmap/colmap`)](https://github.com/colmap/colmap). General-purpose SfM and MVS pipeline; v4.2 adds multi-component global mapping (`GLOMAP`), `LoMa` learned ONNX feature matching (`LOMA_B` / `LOMA_B128`), AMD ROCm/HIP dense stereo, and a built-in local sparse viewer. Useful as a learned-matching SfM upgrade when feed-forward poses drift on dark or repetitive indoor stairs/corridors.
+- **World Labs Atlas & Spark (`sparkjsdev/spark`):** [Atlas Blog](https://www.worldlabs.ai/blog/atlas) · [GitHub (`sparkjsdev/spark`)](https://github.com/sparkjsdev/spark). Atlas generates/reconstructs explorable 3DGS worlds from sparse images, while **Spark** (MIT) is an open-source Three.js + WebGL2 Gaussian splat renderer treating `SplatMesh` as a standard `THREE.Object3D` alongside polygon meshes—useful for an interactive browser viewer inspecting reconstructed splats next to MuJoCo collision walls.
+- **MetalGauss (`nandometzger/metal-gauss`):** [GitHub (`nandometzger/metal-gauss`)](https://github.com/nandometzger/metal-gauss). CUDA-free, Metal-native differentiable 3D Gaussian Splatting optimizer for Apple Silicon (`PyTorch MPS`), useful as a non-CUDA 3DGS reference if running local Gaussian refinement on macOS.
+- **Compact Neural Appearance Models for 3DGS:** [Project Page (`fhahlbohm.github.io/efficient-gaussian-appearance`)](https://fhahlbohm.github.io/efficient-gaussian-appearance/). Replaces bulky spherical-harmonic coefficients with compact per-primitive latent codes + tiny shared MLP, relevant if v2 adds memory-bounded 3DGS rendering (`R7`).
+- **3DGS Engine & Renderer Ecosystem:** [RadianceFields Engine Support Matrix](https://radiancefields.com/3d-gaussian-splatting-engine-support) and **NVIDIA `vk_splatting`** (Vulkan rasterizer supporting RTX & AMD RADV) for tracking cross-platform 3DGS viewer compatibility.
+
+---
+
 ## 3. GitHub: `huytrao/Video-to-terrain`
 
 - **Repository:** [github.com/huytrao/Video-to-terrain](https://github.com/huytrao/Video-to-terrain#demo-videos)

@@ -1,0 +1,9 @@
+{
+  "model_id": "depth-anything/DA3-LARGE-1.1",
+  "backend": "da3",
+  "unit": "da3_estimate",
+  "num_frames": 48,
+  "height": 280,
+  "width": 504,
+  "t4_fp16_patched": true
+}

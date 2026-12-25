@@ -101,9 +101,10 @@ An ordinary video has an unknown scale factor (1 unit in SfM/VGGT $\neq$ 1 meter
 - **Pi3 ($\pi^3$)** (ICLR 2026, [arXiv:2507.13347](https://arxiv.org/abs/2507.13347)): Fully permutation-equivariant multi-view transformer (no fragile reference-frame dependency).
 - **MapAnything** ([arXiv:2509.13414](https://arxiv.org/abs/2509.13414)): Unified transformer regressing multi-view depth, local ray maps, poses, and **global metric scale** directly from images.
 
-### 2.4 Classical Baseline: COLMAP + OpenMVS
-- **COLMAP** (*Structure-from-Motion Revisited*, Schönberger & Frahm, **CVPR 2016**, [`colmap/colmap`](https://github.com/colmap/colmap)) + **OpenMVS** (Cernea, [`cdcseacave/openMVS`](https://github.com/cdcseacave/openMVS)).
+### 2.4 Classical & Learned-Matching SfM: COLMAP 4.2 + OpenMVS
+- **COLMAP** (*Structure-from-Motion Revisited*, Schönberger & Frahm, **CVPR 2016**, [Official Docs (`colmap.github.io`)](https://colmap.github.io/index.html), [`colmap/colmap`](https://github.com/colmap/colmap)) + **OpenMVS** (Cernea, [`cdcseacave/openMVS`](https://github.com/cdcseacave/openMVS)).
 - **Used in:** `Gerrythiru/3DGS-3D-Reconstruction-Self-Learning-` as a CPU-only fallback.
+- **v4.2 Upgrades:** Adds multi-component global mapping (`GLOMAP`), **LoMa** learned ONNX feature matching (`LOMA_B`/`LOMA_B128`, DINOv2 + CNN descriptors for low-texture/dark walls), AMD ROCm/HIP dense stereo, and a local browser sparse viewer.
 - **Why Study It:** Teaches classical bundle adjustment, feature tracks, and why **low reprojection error (0.79 px) does not guarantee good dense geometry** on textureless walls, glass/puddles, or straight-line alley drift.
 
 ---
