@@ -29,6 +29,7 @@ class ScaleCalibration:
     p2: list[float]
     known_length_m: float
     source: str
+    prior_estimates: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)

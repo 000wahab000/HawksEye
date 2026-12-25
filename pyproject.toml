@@ -9,19 +9,19 @@ description = "Staged monocular video-to-MuJoCo alley real-to-sim pipeline"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"
 dependencies = [
+  "matplotlib>=3.8",
   "numpy>=1.26",
   "opencv-python>=4.9",
   "pillow>=10.0",
   "plyfile>=1.0",
   "pyyaml>=6.0",
+  "scipy>=1.11",
 ]
 
 [project.optional-dependencies]
 sim = [
-  "matplotlib>=3.8",
   "mujoco>=3.1",
   "onnxruntime>=1.17",
-  "scipy>=1.11",
 ]
 dev = [
   "pytest>=8.0",
