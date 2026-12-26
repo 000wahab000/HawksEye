@@ -105,8 +105,69 @@ def build_parser() -> argparse.ArgumentParser:
         default="auto",
         help="Gravity leveling mode (auto detects staircase vs flat alley)",
     )
-    sub.add_parser("stage3-compile", help="Compile MuJoCo binary hfield and scene XMLs")
-    sub.add_parser("stage4-gate", help="Run Unitree Go2 flat-ground control gate")
+    p_s3c = sub.add_parser("stage3-compile", help="Compile MuJoCo binary hfield and scene XMLs")
+    p_s3c.add_argument("--terrain-dir", type=Path, required=True, help="Input stage_02_terrain directory")
+    p_s3c.add_argument("--out-dir", type=Path, required=True, help="Output stage_03_mjcf directory")
+    p_s3c.add_argument("--go2-dir", type=Path, default=None, help="Optional local Unitree Go2 MJCF directory")
+    p_s3c.add_argument("--onnx-path", type=Path, default=None, help="Optional local Go2 policy .onnx path")
+    p_s3c.add_argument("--cache-dir", type=Path, default=None, help="Optional asset cache directory")
+    p_s3c.add_argument(
+        "--friction",
+        type=float,
+        nargs=3,
+        default=(0.8, 0.02, 0.01),
+        metavar=("SLIDE", "TORSION", "ROLL"),
+        help="Explicit terrain and wall friction tuple (default: 0.8 0.02 0.01)",
+    )
+    p_s3c.add_argument("--timestep", type=float, default=0.005, help="MuJoCo physics timestep (default: 0.005)")
+    p_s3c.add_argument("--integrator", type=str, default="implicitfast", help="MuJoCo integrator (default: implicitfast)")
+    p_s3c.add_argument(
+        "--spawn-clearance-m",
+        type=float,
+        default=0.32,
+        help="Initial robot base height above local floor (m)",
+    )
+    p_s3c.add_argument(
+        "--verify",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Verify compiled scenes with MuJoCo forward kinematics & raycast checks",
+    )
+    p_view = sub.add_parser("view", help="Open a compiled MuJoCo scene in the interactive 3D viewer")
+    p_view.add_argument("--scene", type=Path, required=True, help="Path to alley_scene.xml or flat_control_scene.xml")
+    p_view.add_argument("--key", type=str, default="ready", help="Keyframe name to initialize (default: ready)")
+    p_view.add_argument(
+        "--mode",
+        choices=["native", "spectator"],
+        default="native",
+        help="Starting face: Original MuJoCo UI (default) or CS:GO WASD spectator (press [M] to switch anytime)",
+    )
+    p_view.add_argument("--speed", type=float, default=2.5, help="Base spectator fly speed in m/s (default: 2.5)")
+    p_view.add_argument("--live", action="store_true", help="Start physics running instead of paused")
+
+    p_s4g = sub.add_parser("stage4-gate", help="Run Unitree Go2 flat-ground control gate")
+    p_s4g.add_argument("--mjcf-dir", type=Path, required=True, help="Input stage_03_mjcf directory")
+    p_s4g.add_argument("--out-dir", type=Path, required=True, help="Output stage_04_flat_gate directory")
+    p_s4g.add_argument(
+        "--controller-mode",
+        choices=["onnx", "pd-trot", "zero"],
+        default="onnx",
+        help="Locomotion controller mode (default: onnx)",
+    )
+    p_s4g.add_argument("--onnx-path", type=Path, default=None, help="Optional local policy.onnx override")
+    p_s4g.add_argument(
+        "--gain-preset",
+        choices=["deploy", "env"],
+        default="deploy",
+        help="PD gain preset (deploy=[20,20,40]/[1,1,2] or env=20/1)",
+    )
+    p_s4g.add_argument("--cmd-vx", type=float, default=0.6, help="Commanded forward velocity (m/s)")
+    p_s4g.add_argument("--duration-s", type=float, default=4.0, help="Rollout duration after settle (s)")
+    p_s4g.add_argument("--settle-s", type=float, default=0.2, help="Initial standing settle duration (s)")
+    p_s4g.add_argument("--min-base-height-m", type=float, default=0.18, help="Minimum upright base height (m)")
+    p_s4g.add_argument("--max-tilt-rad", type=float, default=0.65, help="Maximum body tilt angle (rad)")
+    p_s4g.add_argument("--min-dist-m", type=float, default=None, help="Optional minimum forward travel (m)")
+    p_s4g.add_argument("--show", action="store_true", help="Show live MuJoCo viewer during gate rollout")
     sub.add_parser("stage5-eval", help="Run Unitree Go2 alley traversal and holdout eval")
     sub.add_parser("freeze-pass-marks", help="Freeze baseline metrics into pass_marks.json")
     sub.add_parser("check-pass-marks", help="Check an evaluation report against frozen pass marks")
@@ -192,6 +253,64 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"z_span={manifest.hfield_size[2]:.3f}m) -> {args.out_dir}"
         )
         return 0
+
+    if args.command == "stage3-compile":
+        from alley_sim.stage3_mjcf import run_stage3_compile
+
+        report = run_stage3_compile(
+            terrain_dir=args.terrain_dir,
+            out_dir=args.out_dir,
+            go2_dir=args.go2_dir,
+            onnx_path=args.onnx_path,
+            cache_dir=args.cache_dir,
+            friction=tuple(args.friction),
+            timestep=args.timestep,
+            integrator=args.integrator,
+            spawn_clearance_m=args.spawn_clearance_m,
+            verify=args.verify,
+        )
+        print(
+            f"Compiled Stage 3 MuJoCo scenes ({report['nrow']}x{report['ncol']}, "
+            f"walls={report['num_walls']}, hash={report['stage3_compile_hash'][:12]}) -> {args.out_dir}"
+        )
+        return 0
+
+    if args.command == "view":
+        from alley_sim.viewer import run_dual_viewer
+
+        run_dual_viewer(
+            scene_path=args.scene,
+            key=args.key,
+            start_mode=args.mode,
+            speed_mps=args.speed,
+            start_paused=not args.live,
+        )
+        return 0
+
+    if args.command == "stage4-gate":
+        from alley_sim.stage4_flat_gate import run_stage4_flat_gate
+
+        report = run_stage4_flat_gate(
+            mjcf_dir=args.mjcf_dir,
+            out_dir=args.out_dir,
+            controller_mode=args.controller_mode,
+            onnx_path=args.onnx_path,
+            gain_preset=args.gain_preset,
+            cmd_vx=args.cmd_vx,
+            duration_s=args.duration_s,
+            settle_s=args.settle_s,
+            min_base_height_m=args.min_base_height_m,
+            max_tilt_rad_limit=args.max_tilt_rad,
+            min_dist_m=args.min_dist_m,
+            show=args.show,
+        )
+        status = "PASSED" if report["passed"] else "FAILED"
+        print(
+            f"Stage 4 flat gate {status}: dx={report['dx_m']:.3f}m, "
+            f"min_h={report['min_base_height_m']:.3f}m, max_tilt={report['max_tilt_rad']:.3f}rad "
+            f"-> {args.out_dir}"
+        )
+        return 0 if report["passed"] else 1
 
     return _not_implemented(args.command)
 

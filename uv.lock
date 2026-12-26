@@ -12,8 +12,10 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "matplotlib" },
+    { name = "mujoco" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "onnxruntime" },
     { name = "opencv-python" },
     { name = "pillow" },
     { name = "plyfile" },
@@ -26,17 +28,13 @@ dependencies = [
 dev = [
     { name = "pytest" },
 ]
-sim = [
-    { name = "mujoco" },
-    { name = "onnxruntime" },
-]
 
 [package.metadata]
 requires-dist = [
     { name = "matplotlib", specifier = ">=3.8" },
-    { name = "mujoco", marker = "extra == 'sim'", specifier = ">=3.1" },
+    { name = "mujoco", specifier = ">=3.1" },
     { name = "numpy", specifier = ">=1.26" },
-    { name = "onnxruntime", marker = "extra == 'sim'", specifier = ">=1.17" },
+    { name = "onnxruntime", specifier = ">=1.17" },
     { name = "opencv-python", specifier = ">=4.9" },
     { name = "pillow", specifier = ">=10.0" },
     { name = "plyfile", specifier = ">=1.0" },
@@ -44,7 +42,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "scipy", specifier = ">=1.11" },
 ]
-provides-extras = ["sim", "dev"]
+provides-extras = ["dev"]
 
 [[package]]
 name = "colorama"
