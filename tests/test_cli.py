@@ -28,20 +28,6 @@ def test_cli_help_exits_zero():
     assert exc.value.code == 0
 
 
-@pytest.mark.parametrize(
-    "cmd",
-    [
-        "stage5-eval",
-        "freeze-pass-marks",
-        "check-pass-marks",
-    ],
-)
-def test_unimplemented_stage_commands_exit_two(cmd: str, capsys):
-    rc = main([cmd])
-    assert rc == 2
-    assert "not implemented yet" in capsys.readouterr().out
-
-
 def test_cli_stage1_da3_forwards_arguments(monkeypatch, tmp_path: Path, capsys):
     captured: dict[str, object] = {}
 
@@ -135,6 +121,7 @@ def test_cli_stage3_compile_forwards_arguments(monkeypatch, tmp_path: Path, caps
     def fake_compile(**kwargs):
         captured.update(kwargs)
         return {
+            "robot": "unitree_go1",
             "nrow": 69,
             "ncol": 116,
             "num_walls": 6,
@@ -150,9 +137,10 @@ def test_cli_stage3_compile_forwards_arguments(monkeypatch, tmp_path: Path, caps
         "--timestep", "0.002",
     ])
     assert rc == 0
+    assert captured["robot"] == "go1"
     assert captured["friction"] == (0.65, 0.02, 0.01)
     assert captured["timestep"] == 0.002
-    assert "Compiled Stage 3 MuJoCo scenes (69x116" in capsys.readouterr().out
+    assert "Compiled Stage 3 unitree_go1 scenes (69x116" in capsys.readouterr().out
 
 
 def test_cli_view_initializes_keyframe_and_launches(monkeypatch, tmp_path: Path):
@@ -260,3 +248,32 @@ def test_cli_stage4_gate_forwards_arguments_and_exit_code(monkeypatch, tmp_path:
     ])
     assert rc_fail == 1
     assert "Stage 4 flat gate FAILED" in capsys.readouterr().out
+
+
+def test_cli_stage5_and_pass_marks_dispatch(monkeypatch, tmp_path: Path, capsys):
+    captured: dict[str, object] = {}
+
+    def fake_s5(**kwargs):
+        captured["s5"] = kwargs
+        return {
+            "passed": True,
+            "traversal": {"dist_xy_m": 1.4, "climb_z_m": 0.25, "min_height_above_floor_m": 0.22, "max_tilt_rad": 0.12},
+        }
+
+    def fake_freeze(**kwargs):
+        captured["freeze"] = kwargs
+        return {"thresholds": {"min_dist_xy_m": 1.19}}
+
+    def fake_check(**kwargs):
+        captured["check"] = kwargs
+        return {"passed": False, "failures": ["dist_xy_m=0.5 < 1.19"]}
+
+    monkeypatch.setattr("alley_sim.stage5_alley_eval.run_stage5_eval", fake_s5)
+    monkeypatch.setattr("alley_sim.holdout_metrics.freeze_pass_marks", fake_freeze)
+    monkeypatch.setattr("alley_sim.holdout_metrics.check_pass_marks", fake_check)
+
+    assert main(["stage5-eval", "--mjcf-dir", str(tmp_path / "m"), "--out-dir", str(tmp_path / "e")]) == 0
+    assert "Stage 5 eval PASSED" in capsys.readouterr().out
+    assert main(["freeze-pass-marks", "--baseline-report", str(tmp_path / "b.json"), "--out", str(tmp_path / "p.json")]) == 0
+    assert main(["check-pass-marks", "--report", str(tmp_path / "b.json"), "--pass-marks", str(tmp_path / "p.json")]) == 1
+    assert "FAILED" in capsys.readouterr().out
