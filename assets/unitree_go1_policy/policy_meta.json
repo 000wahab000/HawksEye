@@ -1,0 +1,37 @@
+{
+  "robot": "unitree_go1",
+  "source": "Evolution-1/mjx/go1_ppo_params.pkl",
+  "source_pkl_sha256": "5670504d2e765a99d086478aeb1f995720588e40ab9c358a36b23a348a4e8ea6",
+  "npz_sha256": "1d65dab02f5f8fb6aaa3f241c61724441e6da4b95878f90ad42a650c6ebecb9d",
+  "env_name": "Go1JoystickFlatTerrain",
+  "obs_dim": 48,
+  "action_dim": 12,
+  "activation": "swish",
+  "output_nonlinearity": "tanh",
+  "step_dt": 0.02,
+  "sim_dt": 0.004,
+  "action_scale": 0.5,
+  "kp": 35.0,
+  "kd": 0.5,
+  "actuator_type": "position",
+  "actuator_order": [
+    "FR",
+    "FL",
+    "RR",
+    "RL"
+  ],
+  "default_joint_pos": [
+    0.1,
+    0.9,
+    -1.8,
+    -0.1,
+    0.9,
+    -1.8,
+    0.1,
+    0.9,
+    -1.8,
+    -0.1,
+    0.9,
+    -1.8
+  ]
+}

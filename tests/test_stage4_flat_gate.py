@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from alley_sim.contracts import load_json, save_json
-from alley_sim.controller import Go2Controller, quat_rotate_inverse, resolve_go2_indices
+from alley_sim.controller import Go1Controller, Go2Controller, quat_rotate_inverse, resolve_go2_indices
 from alley_sim.stage3_mjcf import run_stage3_compile
 from alley_sim.stage4_flat_gate import run_stage4_flat_gate
 
@@ -167,7 +167,7 @@ def test_stage4_flat_gate_pass_and_zero_controller_fail_ae2(tmp_path: Path):
     onnx_file = _write_minimal_matmul_onnx(tmp_path / "policy" / "policy.onnx", np.zeros((45, 12), dtype=np.float32))
     tdir = _write_stage2_terrain_fixture(tmp_path / "terrain")
     s3_dir = tmp_path / "stage3"
-    compile_rep = run_stage3_compile(tdir, s3_dir, go2_dir=go2_dir, onnx_path=onnx_file, verify=True)
+    compile_rep = run_stage3_compile(tdir, s3_dir, robot="go2", go2_dir=go2_dir, onnx_path=onnx_file, verify=True)
 
     # AE2 negative case: zeroed torques cause Go2 to collapse and fail the flat-ground gate
     fail_dir = tmp_path / "gate_zero"
@@ -196,3 +196,52 @@ def test_stage4_flat_gate_pass_and_zero_controller_fail_ae2(tmp_path: Path):
     assert rep_trot["passed"] is True
     loaded = load_json(ok_dir / "flat_gate_report.json")
     assert loaded["controller_spec"]["mode"] == "pd-trot"
+
+
+def test_go1_controller_48d_obs_and_bundled_ppo_gate(tmp_path: Path):
+    from alley_sim.assets import ensure_go1_assets, ensure_go1_policy
+
+    go1_dir = ensure_go1_assets()
+    policy_cfg = ensure_go1_policy()
+    model = mujoco.MjModel.from_xml_path(str(go1_dir / "go1.xml"))
+    data = mujoco.MjData(model)
+    ctrl = Go1Controller(model=model, mode="ppo", policy_path=policy_cfg["policy_path"])
+    data.qpos[7 : 7 + 12] = ctrl.default_joint_pos
+    mujoco.mj_forward(model, data)
+
+    obs = ctrl.build_observation(data, cmd_vel=(0.8, 0.0, 0.0))
+    assert obs.shape == (48,)
+    np.testing.assert_allclose(obs[6:9], [0.0, 0.0, -1.0], atol=1e-4)
+    np.testing.assert_allclose(obs[45:48], [0.8, 0.0, 0.0], atol=1e-5)
+
+    act = ctrl.compute_action(data, cmd_vel=(0.8, 0.0, 0.0))
+    assert act.shape == (12,)
+    assert np.all(np.isfinite(act))
+    assert np.all(np.abs(act) <= 1.0)
+
+    tdir = _write_stage2_terrain_fixture(tmp_path / "terrain_go1")
+    s3_dir = tmp_path / "stage3_go1"
+    run_stage3_compile(tdir, s3_dir, robot="go1", verify=True)
+
+    rep_go1 = run_stage4_flat_gate(
+        mjcf_dir=s3_dir,
+        out_dir=tmp_path / "gate_go1",
+        controller_mode="auto",
+        cmd_vx=0.6,
+        duration_s=2.0,
+        settle_s=0.1,
+    )
+    assert rep_go1["controller_spec"]["robot"] == "unitree_go1"
+    assert rep_go1["controller_spec"]["mode"] == "ppo"
+    assert rep_go1["passed"] is True
+    assert rep_go1["dx_m"] >= 0.40
+
+    rep_zero = run_stage4_flat_gate(
+        mjcf_dir=s3_dir,
+        out_dir=tmp_path / "gate_go1_zero",
+        controller_mode="zero",
+        cmd_vx=0.6,
+        duration_s=1.0,
+        settle_s=0.1,
+    )
+    assert rep_zero["passed"] is False

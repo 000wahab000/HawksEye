@@ -10,13 +10,14 @@ import mujoco
 import numpy as np
 
 from alley_sim.contracts import load_json, save_json
-from alley_sim.controller import Go2Controller, tilt_angle_rad
+from alley_sim.controller import create_controller, tilt_angle_rad
 
 
 def run_stage4_flat_gate(
     mjcf_dir: Path | str,
     out_dir: Path | str,
-    controller_mode: str = "onnx",
+    controller_mode: str = "auto",
+    policy_path: Path | str | None = None,
     onnx_path: Path | str | None = None,
     gain_preset: str = "deploy",
     cmd_vx: float = 0.6,
@@ -28,7 +29,7 @@ def run_stage4_flat_gate(
     show: bool = False,
 ) -> dict[str, Any]:
     """
-    Run Unitree Go2 on flat_control_scene.xml under identical physics & friction settings
+    Run Unitree Go1/Go2 on flat_control_scene.xml under identical physics & friction settings
     as alley_scene.xml. Blocks Stage 5 if the robot falls or fails forward progress.
     """
     s3_dir = Path(mjcf_dir)
@@ -43,10 +44,11 @@ def run_stage4_flat_gate(
     if not flat_xml.is_file():
         raise FileNotFoundError(f"Missing flat_control_scene.xml: {flat_xml}")
 
+    robot = str(compile_report.get("robot", "unitree_go2"))
     policy_cfg = compile_report.get("policy_config", {})
-    resolved_onnx = Path(onnx_path) if onnx_path is not None else (
-        Path(policy_cfg["onnx_path"]) if policy_cfg.get("onnx_path") else None
-    )
+    raw_override = policy_path if policy_path is not None else onnx_path
+    cfg_path = policy_cfg.get("policy_path") or policy_cfg.get("onnx_path")
+    resolved_policy = Path(raw_override) if raw_override is not None else (Path(cfg_path) if cfg_path else None)
 
     model = mujoco.MjModel.from_xml_path(str(flat_xml))
     data = mujoco.MjData(model)
@@ -55,14 +57,13 @@ def run_stage4_flat_gate(
         mujoco.mj_resetDataKeyframe(model, data, key_id)
     mujoco.mj_forward(model, data)
 
-    ctrl = Go2Controller(
+    ctrl = create_controller(
         model=model,
+        robot=robot,
         mode=controller_mode,
-        onnx_path=resolved_onnx,
+        policy_path=resolved_policy,
         gain_preset=gain_preset,
-        action_scale=float(policy_cfg.get("action_scale", 0.5)),
-        step_dt=float(policy_cfg.get("step_dt", 0.02)),
-        default_joint_pos=policy_cfg.get("default_joint_pos"),
+        policy_cfg=policy_cfg,
     )
     ctrl.reset()
 
@@ -88,7 +89,7 @@ def run_stage4_flat_gate(
             cmd = (0.0, 0.0, 0.0) if step_idx < settle_steps else (cmd_vx, 0.0, 0.0)
             ctrl.compute_action(data, cmd)
             for _ in range(ctrl.decimation):
-                ctrl.apply_pd_torques(data)
+                ctrl.apply_control(data)
                 mujoco.mj_step(model, data)
 
                 if not (np.all(np.isfinite(data.qpos)) and np.all(np.isfinite(data.qvel))):

@@ -186,6 +186,7 @@ def test_stage3_compile_real_mujoco_and_corridor_clearance(tmp_path: Path):
     report = run_stage3_compile(
         terrain_dir=tdir,
         out_dir=out_dir,
+        robot="go2",
         go2_dir=go2_dir,
         onnx_path=onnx_file,
         friction=(0.55, 0.02, 0.01),
@@ -218,8 +219,27 @@ def test_stage3_compile_rejects_missing_manifest_and_bad_z_span(tmp_path: Path):
     onnx_file.write_bytes(b"onnx")
 
     with pytest.raises(FileNotFoundError, match="Stage 2 artifact"):
-        run_stage3_compile(tmp_path / "no_terrain", tmp_path / "out", go2_dir=go2_dir, onnx_path=onnx_file)
+        run_stage3_compile(tmp_path / "no_terrain", tmp_path / "out", robot="go2", go2_dir=go2_dir, onnx_path=onnx_file)
 
     bad_t = _write_stage2_terrain_fixture(tmp_path / "bad_terrain", z_span=0.0)
     with pytest.raises(ValueError, match="z_span"):
-        run_stage3_compile(bad_t, tmp_path / "out2", go2_dir=go2_dir, onnx_path=onnx_file)
+        run_stage3_compile(bad_t, tmp_path / "out2", robot="go2", go2_dir=go2_dir, onnx_path=onnx_file)
+
+
+def test_stage3_compile_bundled_evolution1_go1_assets(tmp_path: Path):
+    from alley_sim.assets import ensure_go1_assets, ensure_go1_policy
+
+    go1_dir = ensure_go1_assets()
+    policy_cfg = ensure_go1_policy()
+    assert (go1_dir / "go1.xml").is_file()
+    assert policy_cfg["policy_format"] == "brax_ppo_npz"
+
+    tdir = _write_stage2_terrain_fixture(tmp_path / "terrain")
+    out_dir = tmp_path / "go1_mjcf"
+    report = run_stage3_compile(terrain_dir=tdir, out_dir=out_dir, robot="go1", verify=True)
+    assert report["robot"] == "unitree_go1"
+    assert report["timestep"] == pytest.approx(0.004)
+    assert report["pair_friction_verified"] is True
+    assert report["initial_penetration_m"] <= 1e-3
+    assert report["flat_check"]["nu"] == 12
+    assert (out_dir / "unitree_go1" / "go1.xml").is_file()

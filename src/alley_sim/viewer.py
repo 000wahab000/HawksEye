@@ -181,16 +181,91 @@ def _ensure_glfw() -> Any:
     return glfw
 
 
+def _advance_sim(
+    model: mujoco.MjModel,
+    data: mujoco.MjData,
+    sim_accum: float,
+    dt: float,
+    controller: Any | None,
+    ctrl_substep_box: list[int],
+    cmd_vel: tuple[float, float, float],
+) -> float:
+    """Advance physics up to 10 substeps, updating any attached locomotion controller at its control rate."""
+    sim_accum += dt
+    substeps = 0
+    while sim_accum >= model.opt.timestep and substeps < 10:
+        if controller is not None:
+            if ctrl_substep_box[0] % int(controller.decimation) == 0:
+                controller.compute_action(data, cmd_vel)
+            controller.apply_control(data)
+            ctrl_substep_box[0] += 1
+        mujoco.mj_step(model, data)
+        sim_accum -= model.opt.timestep
+        substeps += 1
+    return sim_accum
+
+
+def load_viewer_controller(
+    scene_path: Path | str,
+    model: mujoco.MjModel,
+    controller_mode: str = "auto",
+    policy_path: Path | str | None = None,
+    gain_preset: str = "deploy",
+) -> Any:
+    """Instantiate the matching Stage 3 locomotion controller for a compiled scene XML."""
+    from alley_sim.assets import ensure_go1_policy
+    from alley_sim.contracts import load_json
+    from alley_sim.controller import create_controller
+
+    spath = Path(scene_path)
+    report_path = spath.parent / "compile_report.json"
+    if report_path.is_file():
+        report = load_json(report_path)
+        robot = str(report.get("robot", "unitree_go1"))
+        policy_cfg = report.get("policy_config", {})
+        resolved_policy = (
+            Path(policy_path)
+            if policy_path is not None
+            else (
+                Path(policy_cfg["policy_path"])
+                if policy_cfg.get("policy_path")
+                else (Path(policy_cfg["onnx_path"]) if policy_cfg.get("onnx_path") else None)
+            )
+        )
+        return create_controller(
+            model=model,
+            robot=robot,
+            mode=controller_mode,
+            policy_path=resolved_policy,
+            gain_preset=gain_preset,
+            policy_cfg=policy_cfg,
+        )
+
+    policy_cfg = ensure_go1_policy(policy_path=policy_path)
+    return create_controller(
+        model=model,
+        robot="unitree_go1",
+        mode=controller_mode,
+        policy_path=policy_cfg["policy_path"],
+        gain_preset=gain_preset,
+        policy_cfg=policy_cfg,
+    )
+
+
 def _run_native_face(
     model: mujoco.MjModel,
     data: mujoco.MjData,
     cam_state: CameraState,
     paused_box: list[bool],
     key_id: int,
+    controller: Any | None = None,
+    ctrl_substep_box: list[int] | None = None,
+    cmd_vel: tuple[float, float, float] = (0.6, 0.0, 0.0),
 ) -> tuple[str | None, CameraState]:
     """Run Original MuJoCo GUI via launch_passive; pressing [M] switches to CS:GO spectator."""
     import mujoco.viewer
 
+    sub_box = ctrl_substep_box if ctrl_substep_box is not None else [0]
     next_mode: list[str | None] = [None]
     latest_cam = [cam_state]
 
@@ -203,11 +278,12 @@ def _run_native_face(
     with mujoco.viewer.launch_passive(model, data, key_callback=_on_key) as viewer:
         with viewer.lock():
             _apply_cam_state(viewer.cam, cam_state)
+            walk_lbl = "WALKING" if controller is not None else "STATIC (pass --walk to move)"
             viewer.set_texts([
                 (
                     mujoco.mjtFontScale.mjFONTSCALE_150,
                     mujoco.mjtGridPos.mjGRID_TOPLEFT,
-                    "[M] Switch to CS:GO Spectator WASD  |  [Space] Pause/Play",
+                    f"[M] CS:GO Spectator WASD  |  [Space] Pause/Play  |  {walk_lbl}",
                     "",
                 )
             ])
@@ -227,12 +303,7 @@ def _run_native_face(
             last_t = now
 
             if not paused_box[0]:
-                sim_accum += dt
-                substeps = 0
-                while sim_accum >= model.opt.timestep and substeps < 10:
-                    mujoco.mj_step(model, data)
-                    sim_accum -= model.opt.timestep
-                    substeps += 1
+                sim_accum = _advance_sim(model, data, sim_accum, dt, controller, sub_box, cmd_vel)
 
             with viewer.lock():
                 latest_cam[0] = _read_cam_state(viewer.cam)
@@ -253,8 +324,12 @@ def _run_spectator_face(
     title: str,
     speed_mps: float,
     sensitivity: float,
+    controller: Any | None = None,
+    ctrl_substep_box: list[int] | None = None,
+    cmd_vel: tuple[float, float, float] = (0.6, 0.0, 0.0),
 ) -> tuple[str | None, CameraState]:
     """Run CS:GO-style noclip WASD + mouse-look window; pressing [M] switches to Original MuJoCo."""
+    sub_box = ctrl_substep_box if ctrl_substep_box is not None else [0]
     glfw = _ensure_glfw()
 
     window = glfw.create_window(1280, 800, title, None, None)
@@ -351,6 +426,9 @@ def _run_spectator_face(
             else:
                 mujoco.mj_resetData(model, data)
             mujoco.mj_forward(model, data)
+            if controller is not None:
+                controller.reset()
+                sub_box[0] = 0
             _apply_cam_state(cam, native_to_spectator_state(_default_native_state(model, data)))
         elif k == glfw.KEY_F:
             _apply_cam_state(cam, native_to_spectator_state(_default_native_state(model, data)))
@@ -397,12 +475,7 @@ def _run_spectator_face(
             )
 
             if not paused_box[0]:
-                sim_accum += dt
-                substeps = 0
-                while sim_accum >= model.opt.timestep and substeps < 10:
-                    mujoco.mj_step(model, data)
-                    sim_accum -= model.opt.timestep
-                    substeps += 1
+                sim_accum = _advance_sim(model, data, sim_accum, dt, controller, sub_box, cmd_vel)
 
             fb_w, fb_h = glfw.get_framebuffer_size(window)
             viewport = mujoco.MjrRect(0, 0, fb_w, fb_h)
@@ -421,13 +494,14 @@ def _run_spectator_face(
                     f"[6]Joints:{'ON' if opt.flags[mujoco.mjtVisFlag.mjVIS_JOINT] else 'OFF'}  "
                     f"[7]Wire:{'ON' if scene.flags[mujoco.mjtRndFlag.mjRND_WIREFRAME] else 'OFF'}"
                 )
+                walk_lbl = f"Walk:{cmd_vel[0]:.2f}m/s" if controller is not None else "Static(no --walk)"
                 hud_top = (
-                    f"[M] Original MuJoCo UI  |  Spectator: {lock_lbl}  |  Sim: {sim_lbl}\n"
+                    f"[M] Original MuJoCo UI  |  Spectator: {lock_lbl}  |  Sim: {sim_lbl}  |  {walk_lbl}\n"
                     f"Speed: {float(state['speed']):.1f} m/s (Scroll | Shift boost | Alt slow)\n"
                     f"{flags_lbl}"
                 )
                 hud_bot = (
-                    "WASD: Fly | Space/E: Up | Ctrl/Q/C: Down | F: Snap Go2 | R: Reset | "
+                    "WASD: Fly | Space/E: Up | Ctrl/Q/C: Down | F: Snap Robot | R: Reset | "
                     "H: Hide HUD | M: Original MuJoCo | Esc: Exit"
                 )
                 mujoco.mjr_overlay(
@@ -465,12 +539,18 @@ def run_dual_viewer(
     speed_mps: float = 2.5,
     start_paused: bool = True,
     sensitivity: float = 0.14,
+    walk: bool = False,
+    cmd_vx: float = 0.6,
+    controller_mode: str = "auto",
+    policy_path: Path | str | None = None,
+    gain_preset: str = "deploy",
 ) -> None:
     """
     Launch a 2-faced MuJoCo viewer that switches seamlessly between:
     - 'native': Original MuJoCo UI (mujoco.viewer.launch_passive)
     - 'spectator': CS:GO-style WASD + mouse-look noclip viewer
     Press [M] in either face to switch to the other while preserving camera pose & sim state.
+    When walk=True, attaches the robot locomotion policy so Go1/Go2 walks live in both faces.
     """
     model = mujoco.MjModel.from_xml_path(str(scene_path))
     data = mujoco.MjData(model)
@@ -480,6 +560,22 @@ def run_dual_viewer(
         mujoco.mj_resetDataKeyframe(model, data, key_id)
     mujoco.mj_forward(model, data)
 
+    controller = (
+        load_viewer_controller(
+            scene_path=scene_path,
+            model=model,
+            controller_mode=controller_mode,
+            policy_path=policy_path,
+            gain_preset=gain_preset,
+        )
+        if walk
+        else None
+    )
+    if controller is not None:
+        controller.reset()
+    cmd_vel = (float(cmd_vx), 0.0, 0.0)
+    ctrl_substep_box = [0]
+
     mode: str | None = start_mode
     paused_box = [start_paused]
     native_cam = _default_native_state(model, data)
@@ -488,13 +584,32 @@ def run_dual_viewer(
 
     while mode is not None:
         if mode == "native":
-            next_mode, out_cam = _run_native_face(model, data, native_cam, paused_box, key_id)
+            next_mode, out_cam = _run_native_face(
+                model,
+                data,
+                native_cam,
+                paused_box,
+                key_id,
+                controller=controller,
+                ctrl_substep_box=ctrl_substep_box,
+                cmd_vel=cmd_vel,
+            )
             native_cam = out_cam
             spec_cam = native_to_spectator_state(out_cam)
             mode = next_mode
         elif mode == "spectator":
             next_mode, out_cam = _run_spectator_face(
-                model, data, spec_cam, paused_box, key_id, title, speed_mps, sensitivity
+                model,
+                data,
+                spec_cam,
+                paused_box,
+                key_id,
+                title,
+                speed_mps,
+                sensitivity,
+                controller=controller,
+                ctrl_substep_box=ctrl_substep_box,
+                cmd_vel=cmd_vel,
             )
             spec_cam = out_cam
             native_cam = spectator_to_native_state(out_cam)

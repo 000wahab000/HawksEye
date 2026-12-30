@@ -108,8 +108,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_s3c = sub.add_parser("stage3-compile", help="Compile MuJoCo binary hfield and scene XMLs")
     p_s3c.add_argument("--terrain-dir", type=Path, required=True, help="Input stage_02_terrain directory")
     p_s3c.add_argument("--out-dir", type=Path, required=True, help="Output stage_03_mjcf directory")
-    p_s3c.add_argument("--go2-dir", type=Path, default=None, help="Optional local Unitree Go2 MJCF directory")
-    p_s3c.add_argument("--onnx-path", type=Path, default=None, help="Optional local Go2 policy .onnx path")
+    p_s3c.add_argument(
+        "--robot",
+        choices=["go1", "go2"],
+        default="go1",
+        help="Quadruped robot to spawn: imported Evolution-1 Go1 (default) or Menagerie Go2",
+    )
+    p_s3c.add_argument("--robot-dir", type=Path, default=None, help="Optional local robot MJCF directory")
+    p_s3c.add_argument("--go2-dir", type=Path, default=None, help="Alias for --robot-dir (Go2 MJCF directory)")
+    p_s3c.add_argument("--policy-path", type=Path, default=None, help="Optional local policy (.npz or .onnx) path")
+    p_s3c.add_argument("--onnx-path", type=Path, default=None, help="Alias for --policy-path (Go2 .onnx path)")
     p_s3c.add_argument("--cache-dir", type=Path, default=None, help="Optional asset cache directory")
     p_s3c.add_argument(
         "--friction",
@@ -119,13 +127,18 @@ def build_parser() -> argparse.ArgumentParser:
         metavar=("SLIDE", "TORSION", "ROLL"),
         help="Explicit terrain and wall friction tuple (default: 0.8 0.02 0.01)",
     )
-    p_s3c.add_argument("--timestep", type=float, default=0.005, help="MuJoCo physics timestep (default: 0.005)")
+    p_s3c.add_argument(
+        "--timestep",
+        type=float,
+        default=None,
+        help="MuJoCo physics timestep (default: 0.004 for go1, 0.005 for go2)",
+    )
     p_s3c.add_argument("--integrator", type=str, default="implicitfast", help="MuJoCo integrator (default: implicitfast)")
     p_s3c.add_argument(
         "--spawn-clearance-m",
         type=float,
-        default=0.32,
-        help="Initial robot base height above local floor (m)",
+        default=None,
+        help="Initial robot base height above local floor in meters (default: 0.28 for go1, 0.32 for go2)",
     )
     p_s3c.add_argument(
         "--verify",
@@ -144,17 +157,27 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_view.add_argument("--speed", type=float, default=2.5, help="Base spectator fly speed in m/s (default: 2.5)")
     p_view.add_argument("--live", action="store_true", help="Start physics running instead of paused")
+    p_view.add_argument("--walk", action="store_true", help="Drive robot with locomotion policy (auto-starts live)")
+    p_view.add_argument("--cmd-vx", type=float, default=0.6, help="Forward velocity command when --walk is set")
+    p_view.add_argument(
+        "--controller-mode",
+        choices=["auto", "ppo", "onnx", "pd-trot", "zero"],
+        default="auto",
+        help="Controller mode when --walk is enabled",
+    )
+    p_view.add_argument("--policy-path", type=Path, default=None, help="Optional policy override when --walk is set")
 
-    p_s4g = sub.add_parser("stage4-gate", help="Run Unitree Go2 flat-ground control gate")
+    p_s4g = sub.add_parser("stage4-gate", help="Run flat-ground quadruped control gate")
     p_s4g.add_argument("--mjcf-dir", type=Path, required=True, help="Input stage_03_mjcf directory")
     p_s4g.add_argument("--out-dir", type=Path, required=True, help="Output stage_04_flat_gate directory")
     p_s4g.add_argument(
         "--controller-mode",
-        choices=["onnx", "pd-trot", "zero"],
-        default="onnx",
-        help="Locomotion controller mode (default: onnx)",
+        choices=["auto", "ppo", "onnx", "pd-trot", "zero"],
+        default="auto",
+        help="Locomotion controller mode (default: auto -> ppo for Go1, onnx for Go2)",
     )
-    p_s4g.add_argument("--onnx-path", type=Path, default=None, help="Optional local policy.onnx override")
+    p_s4g.add_argument("--policy-path", type=Path, default=None, help="Optional local policy override (.npz or .onnx)")
+    p_s4g.add_argument("--onnx-path", type=Path, default=None, help="Alias for --policy-path")
     p_s4g.add_argument(
         "--gain-preset",
         choices=["deploy", "env"],
@@ -168,9 +191,40 @@ def build_parser() -> argparse.ArgumentParser:
     p_s4g.add_argument("--max-tilt-rad", type=float, default=0.65, help="Maximum body tilt angle (rad)")
     p_s4g.add_argument("--min-dist-m", type=float, default=None, help="Optional minimum forward travel (m)")
     p_s4g.add_argument("--show", action="store_true", help="Show live MuJoCo viewer during gate rollout")
-    sub.add_parser("stage5-eval", help="Run Unitree Go2 alley traversal and holdout eval")
-    sub.add_parser("freeze-pass-marks", help="Freeze baseline metrics into pass_marks.json")
-    sub.add_parser("check-pass-marks", help="Check an evaluation report against frozen pass marks")
+
+    p_s5e = sub.add_parser("stage5-eval", help="Run alley traversal and holdout / prior cross-check eval")
+    p_s5e.add_argument("--mjcf-dir", type=Path, required=True, help="Input stage_03_mjcf directory")
+    p_s5e.add_argument("--out-dir", type=Path, required=True, help="Output stage_05_eval directory")
+    p_s5e.add_argument("--flat-gate-report", type=Path, default=None, help="Path to Stage 4 flat_gate_report.json")
+    p_s5e.add_argument("--terrain-dir", type=Path, default=None, help="Optional stage_02_terrain directory override")
+    p_s5e.add_argument("--holdouts", type=Path, default=None, help="Optional independent holdouts.json file")
+    p_s5e.add_argument(
+        "--controller-mode",
+        choices=["auto", "ppo", "onnx", "pd-trot", "zero"],
+        default="auto",
+        help="Locomotion controller mode (default: auto)",
+    )
+    p_s5e.add_argument("--policy-path", type=Path, default=None, help="Optional local policy override (.npz or .onnx)")
+    p_s5e.add_argument("--onnx-path", type=Path, default=None, help="Alias for --policy-path")
+    p_s5e.add_argument("--gain-preset", choices=["deploy", "env"], default="deploy", help="Go2 PD gain preset")
+    p_s5e.add_argument("--cmd-vx", type=float, default=0.6, help="Commanded forward velocity (m/s)")
+    p_s5e.add_argument("--duration-s", type=float, default=6.0, help="Rollout duration after settle (s)")
+    p_s5e.add_argument("--settle-s", type=float, default=0.2, help="Initial settle duration (s)")
+    p_s5e.add_argument("--min-base-height-m", type=float, default=0.16, help="Minimum height above local floor (m)")
+    p_s5e.add_argument("--max-tilt-rad", type=float, default=0.85, help="Maximum body tilt angle (rad)")
+    p_s5e.add_argument("--min-progress-m", type=float, default=0.35, help="Minimum horizontal traversal (m)")
+    p_s5e.add_argument("--allow-failed-gate", action="store_true", help="Bypass Stage 4 hash/pass gate verification")
+    p_s5e.add_argument("--eps-m", type=float, default=0.10, help="Holdout disjointness radius in meters (default: 0.10)")
+    p_s5e.add_argument("--show", action="store_true", help="Watch live Go1/Go2 walk in 2-faced alley viewer")
+
+    p_fpm = sub.add_parser("freeze-pass-marks", help="Freeze baseline metrics into pass_marks.json")
+    p_fpm.add_argument("--baseline-report", type=Path, required=True, help="Input Stage 5 baseline_report.json")
+    p_fpm.add_argument("--out", type=Path, required=True, help="Output pass_marks.json path")
+    p_fpm.add_argument("--rebaseline-confirm", action="store_true", help="Allow overwriting existing pass_marks.json")
+
+    p_cpm = sub.add_parser("check-pass-marks", help="Check an evaluation report against frozen pass marks")
+    p_cpm.add_argument("--report", type=Path, required=True, help="Input Stage 5 baseline_report.json to verify")
+    p_cpm.add_argument("--pass-marks", type=Path, required=True, help="Frozen pass_marks.json file")
 
     return parser
 
@@ -260,7 +314,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         report = run_stage3_compile(
             terrain_dir=args.terrain_dir,
             out_dir=args.out_dir,
+            robot=args.robot,
+            robot_dir=args.robot_dir,
             go2_dir=args.go2_dir,
+            policy_path=args.policy_path,
             onnx_path=args.onnx_path,
             cache_dir=args.cache_dir,
             friction=tuple(args.friction),
@@ -269,8 +326,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             spawn_clearance_m=args.spawn_clearance_m,
             verify=args.verify,
         )
+        robot_tag = report.get("robot", args.robot)
         print(
-            f"Compiled Stage 3 MuJoCo scenes ({report['nrow']}x{report['ncol']}, "
+            f"Compiled Stage 3 {robot_tag} scenes ({report['nrow']}x{report['ncol']}, "
             f"walls={report['num_walls']}, hash={report['stage3_compile_hash'][:12]}) -> {args.out_dir}"
         )
         return 0
@@ -283,7 +341,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             key=args.key,
             start_mode=args.mode,
             speed_mps=args.speed,
-            start_paused=not args.live,
+            start_paused=(not args.live) and (not args.walk),
+            walk=args.walk,
+            cmd_vx=args.cmd_vx,
+            controller_mode=args.controller_mode,
+            policy_path=args.policy_path,
         )
         return 0
 
@@ -294,6 +356,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             mjcf_dir=args.mjcf_dir,
             out_dir=args.out_dir,
             controller_mode=args.controller_mode,
+            policy_path=args.policy_path,
             onnx_path=args.onnx_path,
             gain_preset=args.gain_preset,
             cmd_vx=args.cmd_vx,
@@ -311,6 +374,59 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"-> {args.out_dir}"
         )
         return 0 if report["passed"] else 1
+
+    if args.command == "stage5-eval":
+        from alley_sim.stage5_alley_eval import run_stage5_eval
+
+        report = run_stage5_eval(
+            mjcf_dir=args.mjcf_dir,
+            out_dir=args.out_dir,
+            flat_gate_report=args.flat_gate_report,
+            terrain_dir=args.terrain_dir,
+            holdouts_path=args.holdouts,
+            controller_mode=args.controller_mode,
+            policy_path=args.policy_path,
+            onnx_path=args.onnx_path,
+            gain_preset=args.gain_preset,
+            cmd_vx=args.cmd_vx,
+            duration_s=args.duration_s,
+            settle_s=args.settle_s,
+            min_base_height_m=args.min_base_height_m,
+            max_tilt_rad_limit=args.max_tilt_rad,
+            min_progress_m=args.min_progress_m,
+            allow_failed_gate=args.allow_failed_gate,
+            eps_m=args.eps_m,
+            show=args.show,
+        )
+        t = report["traversal"]
+        status = "PASSED" if report["passed"] else "FAILED"
+        print(
+            f"Stage 5 eval {status}: dist_xy={t['dist_xy_m']:.3f}m, "
+            f"climb_z={t['climb_z_m']:+.3f}m, min_h={t['min_height_above_floor_m']:.3f}m, "
+            f"max_tilt={t['max_tilt_rad']:.3f}rad -> {args.out_dir}"
+        )
+        return 0 if report["passed"] else 1
+
+    if args.command == "freeze-pass-marks":
+        from alley_sim.holdout_metrics import freeze_pass_marks
+
+        marks = freeze_pass_marks(
+            baseline_report_path=args.baseline_report,
+            out_path=args.out,
+            rebaseline_confirm=args.rebaseline_confirm,
+        )
+        print(f"Froze pass marks -> {args.out} (min_dist_xy={marks['thresholds']['min_dist_xy_m']:.3f}m)")
+        return 0
+
+    if args.command == "check-pass-marks":
+        from alley_sim.holdout_metrics import check_pass_marks
+
+        res = check_pass_marks(report_path=args.report, pass_marks_path=args.pass_marks)
+        if res["passed"]:
+            print(f"Pass marks check PASSED against {args.pass_marks}")
+            return 0
+        print("Pass marks check FAILED: " + "; ".join(res["failures"]))
+        return 1
 
     return _not_implemented(args.command)
 
