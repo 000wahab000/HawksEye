@@ -101,3 +101,12 @@ Because HawksEye recovers metric scale **without manual tape measurements**, Sta
 - **Matterport3D:** [niessner.github.io/Matterport](https://niessner.github.io/Matterport/). 90 building-scale multi-story indoor environments (10,800 panoramic RGB-D views) covering stairs, landings, doors, and corridors.
 - **MetricScenes:** Zero-shot metric video benchmark designed to prevent background scale-collapse in monocular depth models across indoor/outdoor trajectories.
 - **Architectural & Building-Code Priors (NBC Part 3/4 & BIS):** Standard residential building dimensions for features directly visible in stairwell/corridor footage—stair riser height (`0.15–0.175 m` typical, `<= 0.19 m` max), tread depth (`0.27–0.30 m` typical, `>= 0.25 m` min), flight width (`0.90–1.00 m`), headroom (`>= 2.20 m`), and interior door size (`0.80–0.90 m` wide × `2.10 m` high).
+
+---
+
+## 7. Video-Driven Friction Simulation & Identification in MuJoCo
+
+- **PhysGenHOI** ([arXiv:2612.02329v1](https://arxiv.org/html/2612.02329v1), Dec 2026 · [Project Page](https://binzhuxie.github.io/PhysGenHOI)): Physics Agent → MuJoCo proxy scene → iterative program/simulation verification across mass, friction (64 configs, `0.2` vs `0.9`), and torque → `PhysState` conditioning.
+- **Extended Friction Models for Servo Actuators** ([arXiv:2410.08650v2](https://arxiv.org/html/2410.08650v2)): Coulomb–Viscous friction identification from recorded trajectories integrated into MuJoCo.
+- **Track, Articulate, Act** ([arXiv:2609.19119v1](https://arxiv.org/html/2609.19119v1), Sep 2026): Video trajectory reconstruction replayed in MuJoCo to verify physical contact and state changes.
+- **HOForce** ([arXiv:2611.23871v1](https://arxiv.org/html/2611.23871v1)): Inverse MuJoCo simulation fitting contact and support forces directly to single-view RGB-D video trajectories.

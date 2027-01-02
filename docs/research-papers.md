@@ -180,7 +180,13 @@ This is where visual geometry succeeds or fails as a **physical robot simulator*
 - **Core Idea:** Infers terrain friction and stiffness from robot proprioception + geometry in simulation, then uses real-world walking logs as self-supervised labels to predict dense friction/stiffness maps from RGB images.
 - **Connection to Our Repo:** Cited directly in GaussGym §5 as the missing piece behind uniform friction; also connects conceptually to our [`slope_test.py`](../slope_test.py) surface-friction experiment if we ever add per-patch friction (dry asphalt vs. wet puddle vs. gravel) to the alley `<hfield>`.
 
-### 5.3 Sim-to-Real Survey & MuJoCo Terrain Engineering Rules
+### 5.3 Video-Conditioned Friction & Inverse MuJoCo Physics Identification
+- **PhysGenHOI** (*Physics-Conditioned Hand-Object Interaction Video Generation*, Dec 2026, [arXiv:2612.02329v1](https://arxiv.org/html/2612.02329v1) · [Project Page](https://binzhuxie.github.io/PhysGenHOI)): Uses a Physics Agent to build a proxy scene in **MuJoCo**, iteratively refine a physics program across physical parameters (spanning 300 configurations including 64 friction settings, e.g., `0.2` vs `0.9`), verify simulated outcomes, and condition video synthesis on the resulting `PhysState` (0.76 distance change-agreement vs 0.19–0.34 baselines).
+- **Extended Friction Models for the Physics Simulation of Servo Actuators** ([arXiv:2410.08650v2](https://arxiv.org/html/2410.08650v2)): Models Coulomb–Viscous actuator/contact friction in MuJoCo and Isaac Gym and identifies friction parameters from recorded motion trajectories for sim-to-real transfer.
+- **Track, Articulate, Act** (Sep 2026, [arXiv:2609.19119v1](https://arxiv.org/html/2609.19119v1)): Reconstructs motion trajectories from RGB video and replays contacts in MuJoCo to verify physical plausibility and state transitions.
+- **HOForce** (*Motion and Force Reconstruction of Hand-Object Interaction Using a Single-View RGB-D Video*, [arXiv:2611.23871v1](https://arxiv.org/html/2611.23871v1)): Inverse simulation from single-view RGB-D video that optimizes contact/support forces iteratively against MuJoCo dynamics.
+
+### 5.4 Sim-to-Real Survey & MuJoCo Terrain Engineering Rules
 - **Survey:** *Sim-to-Real Transfer in Deep Reinforcement Learning for Robotics: a Survey* (Zhao, Queralta, Westerlund, 2020/2021, [arXiv:2009.13303](https://arxiv.org/abs/2009.13303)).
 - **Coordinate Invariants (from `huytrao/Video-to-terrain`):** Explicitly validate transforms between OpenCV (`+X` right, `+Y` down, `+Z` forward), OpenGL (`+X` right, `+Y` up, `-Z` forward), and MuJoCo (`+X` forward, `+Y` left, `+Z` up) with $\det(R) = +1.0 \pm 10^{-5}$.
 - **MuJoCo `<hfield>` & Contact Rules:**

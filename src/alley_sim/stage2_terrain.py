@@ -9,7 +9,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.ndimage import distance_transform_edt, gaussian_filter
+from scipy.ndimage import distance_transform_edt, gaussian_filter, median_filter
 
 from alley_sim.contracts import (
     TerrainManifest,
@@ -183,6 +183,124 @@ def _compute_level_transform(
     return T, chosen_mode, info
 
 
+def _build_corridor_waypoints(valid_cams: np.ndarray, seg_len_m: float) -> np.ndarray:
+    """
+    Extract progressive, jitter-free centerline waypoints from leveled camera positions
+    so panning clusters at landings do not twist wall boxes.
+    """
+    if len(valid_cams) < 2:
+        return np.vstack([valid_cams[0], valid_cams[0] + np.array([1.0, 0.0, 0.0])])
+
+    waypoints = [valid_cams[0]]
+    last_dir: np.ndarray | None = None
+    for pt in valid_cams[1:]:
+        delta = pt[:2] - waypoints[-1][:2]
+        d_xy = float(np.linalg.norm(delta))
+        if d_xy < 0.75:
+            continue
+        cur_dir = delta / d_xy
+        # Skip brief backtrack reversals unless camera made real forward/turn displacement
+        if last_dir is not None and float(np.dot(last_dir, cur_dir)) < -0.35 and d_xy < 1.3 * seg_len_m:
+            continue
+        # Also skip if pt loops right back near an earlier non-adjacent waypoint
+        if len(waypoints) >= 2:
+            prev_dists = [float(np.linalg.norm(pt[:2] - w[:2])) for w in waypoints[:-1]]
+            if min(prev_dists) < 0.45:
+                continue
+        turn = float(np.arccos(np.clip(np.dot(last_dir, cur_dir), -1.0, 1.0))) if last_dir is not None else 0.0
+        if d_xy >= seg_len_m or turn > np.deg2rad(30.0):
+            waypoints.append(pt)
+            last_dir = cur_dir
+
+    tail_delta = valid_cams[-1, :2] - waypoints[-1][:2]
+    tail_d = float(np.linalg.norm(tail_delta))
+    if tail_d >= 0.50:
+        if last_dir is None or float(np.dot(last_dir, tail_delta / tail_d)) > -0.2:
+            waypoints.append(valid_cams[-1])
+    if len(waypoints) == 1:
+        waypoints.append(waypoints[0] + np.array([1.0, 0.0, 0.0]))
+    return np.asarray(waypoints, dtype=np.float64)
+
+
+def _estimate_segment_floor(
+    proj: np.ndarray,
+    lat: np.ndarray,
+    z: np.ndarray,
+    cam_z_along_seg: np.ndarray,
+    seg_l: float,
+) -> tuple[np.ndarray, float, float]:
+    """
+    Estimate local floor height floor_at_proj for every point in segment k using low
+    quantiles inside the central travel ribbon (|lat| <= 0.35m, strictly below camera eye).
+    Returns (floor_per_point, seg_floor_min, seg_floor_max).
+    """
+    n_bins = max(2, min(12, int(np.ceil(seg_l / 0.28))))
+    edges = np.linspace(0.0, seg_l, n_bins + 1)
+    centers = 0.5 * (edges[:-1] + edges[1:])
+    center_mask = (np.abs(lat) <= 0.35) & (z < cam_z_along_seg - 0.32) & (z > cam_z_along_seg - 1.90)
+
+    vals: list[float] = []
+    valid_c: list[float] = []
+    for i in range(n_bins):
+        in_bin = center_mask & (proj >= edges[i] - 0.08) & (proj <= edges[i + 1] + 0.08)
+        if int(np.sum(in_bin)) >= 8:
+            vals.append(float(np.percentile(z[in_bin], 22)))
+            valid_c.append(float(centers[i]))
+
+    if not vals:
+        fallback = cam_z_along_seg - 1.15
+        return fallback, float(np.min(fallback)), float(np.max(fallback))
+
+    if len(vals) == 1:
+        floor_pts = np.full(len(proj), vals[0], dtype=np.float64)
+        return floor_pts, vals[0], vals[0]
+
+    floor_pts = np.interp(np.clip(proj, valid_c[0], valid_c[-1]), valid_c, vals)
+    return floor_pts, float(min(vals)), float(max(vals))
+
+
+def _detect_vertical_wall_offset(
+    lat_side: np.ndarray,
+    z_above_floor: np.ndarray,
+    min_half_width_m: float,
+    max_half_width_m: float = 2.4,
+    bin_w: float = 0.07,
+) -> float | None:
+    """
+    Locate the true vertical wall surface distance |lat| on one side of a corridor segment
+    by binning points strictly above floor height (z_above_floor >= 0.32m) and picking
+    the first dense vertical column with z_span >= 0.35m.
+    """
+    if lat_side.size < 25:
+        return None
+    bins = np.arange(min_half_width_m, max_half_width_m + bin_w, bin_w)
+    if len(bins) < 3:
+        return None
+
+    counts = np.zeros(len(bins) - 1, dtype=int)
+    z_spans = np.zeros(len(bins) - 1, dtype=np.float64)
+    medians = np.zeros(len(bins) - 1, dtype=np.float64)
+    for idx in range(len(bins) - 1):
+        m = (lat_side >= bins[idx]) & (lat_side < bins[idx + 1])
+        cnt = int(np.sum(m))
+        counts[idx] = cnt
+        if cnt >= 12:
+            zb = z_above_floor[m]
+            z_spans[idx] = float(np.percentile(zb, 90) - np.percentile(zb, 10))
+            medians[idx] = float(np.median(lat_side[m]))
+
+    peak = int(np.max(counts)) if counts.size else 0
+    if peak < 15:
+        return None
+
+    # Require genuine vertical extent (>= 0.35m) and significant wall point density
+    min_cnt = max(15, int(0.18 * peak))
+    for idx in range(len(counts)):
+        if counts[idx] >= min_cnt and z_spans[idx] >= 0.35:
+            return float(max(min_half_width_m, medians[idx]))
+    return None
+
+
 def _segment_corridor_and_walls(
     pts_mjcf: np.ndarray,
     cam_pos: np.ndarray,
@@ -191,40 +309,23 @@ def _segment_corridor_and_walls(
     wall_thickness_m: float,
     min_half_width_m: float = 0.42,
     seg_len_m: float = 1.25,
-) -> tuple[np.ndarray, np.ndarray, list[dict[str, Any]]]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[dict[str, Any]]]:
     """
-    Build piecewise corridor segments along valid camera poses, classify ground vs.
-    lateral wall/ceiling points, and fit non-blocking boundary box walls.
-    Returns (in_corridor_mask, nearest_cam_z, walls_list).
+    Build progressive corridor segments along valid camera poses, estimate per-segment
+    local walkable floor height, detect true vertical wall surfaces strictly above
+    floor height, and place non-blocking wall boxes.
+    Returns (in_corridor_mask, nearest_cam_z, nearest_floor_z, walls_list).
     """
     valid_cams = cam_pos[valid_pose_mask]
     if len(valid_cams) < 2:
         valid_cams = cam_pos
 
-    # Subsample camera trajectory into segments separated by >= 0.75 m (skip panning jitter)
-    waypoints = [valid_cams[0]]
-    last_dir: np.ndarray | None = None
-    for pt in valid_cams[1:]:
-        d_xy = float(np.linalg.norm(pt[:2] - waypoints[-1][:2]))
-        if d_xy < 0.65:
-            continue
-        cur_dir = (pt[:2] - waypoints[-1][:2]) / d_xy
-        turn = float(np.arccos(np.clip(np.dot(last_dir, cur_dir), -1.0, 1.0))) if last_dir is not None else 0.0
-        if d_xy >= seg_len_m or turn > np.deg2rad(30.0):
-            waypoints.append(pt)
-            last_dir = cur_dir
-    tail_d = float(np.linalg.norm(valid_cams[-1, :2] - waypoints[-1][:2]))
-    if tail_d >= 0.50 or len(waypoints) == 1:
-        waypoints.append(valid_cams[-1])
-    if len(waypoints) == 1:
-        waypoints.append(waypoints[0] + np.array([1.0, 0.0, 0.0]))
+    wp = _build_corridor_waypoints(valid_cams, seg_len_m=seg_len_m)
 
-    wp = np.asarray(waypoints, dtype=np.float64)
-
-    # Nearest camera height & lateral distance to trajectory polyline
     n_pts = len(pts_mjcf)
     min_dist_sq = np.full(n_pts, np.inf, dtype=np.float64)
     nearest_cam_z = np.zeros(n_pts, dtype=np.float64)
+    nearest_floor_z = np.zeros(n_pts, dtype=np.float64)
     in_walkable = np.zeros(n_pts, dtype=bool)
 
     seg_records: list[dict[str, Any]] = []
@@ -244,29 +345,47 @@ def _segment_corridor_and_walls(
         t_clamp = np.clip(proj / seg_l, 0.0, 1.0)
         closest_xy = a[:2] + t_clamp[:, None] * ab_xy[None, :]
         dist_sq = np.sum((pts_mjcf[:, :2] - closest_xy) ** 2, axis=1)
+        cam_z_seg = a[2] + t_clamp * (b[2] - a[2])
+
+        in_seg = (proj >= -0.20) & (proj <= seg_l + 0.20)
+        floor_seg, floor_min, floor_max = _estimate_segment_floor(
+            proj=proj,
+            lat=lat,
+            z=pts_mjcf[:, 2],
+            cam_z_along_seg=cam_z_seg,
+            seg_l=seg_l,
+        )
 
         closer = dist_sq < min_dist_sq
         min_dist_sq[closer] = dist_sq[closer]
-        nearest_cam_z[closer] = a[2] + t_clamp[closer] * (b[2] - a[2])
+        nearest_cam_z[closer] = cam_z_seg[closer]
+        nearest_floor_z[closer] = floor_seg[closer]
 
-        # Local wall fit for segment k
-        z_mid = 0.5 * (a[2] + b[2])
-        in_seg = (proj >= -0.15) & (proj <= seg_l + 0.15)
-        wall_z_band = (pts_mjcf[:, 2] > z_mid - 1.15) & (pts_mjcf[:, 2] < z_mid + 0.55)
-        l_pts = lat[in_seg & wall_z_band & (lat > min_half_width_m * 0.75) & (lat < 3.0)]
-        r_pts = lat[in_seg & wall_z_band & (lat < -min_half_width_m * 0.75) & (lat > -3.0)]
+        # Strict vertical-wall candidates above local floor (never grab stair treads or floor)
+        z_above = pts_mjcf[:, 2] - floor_seg
+        vert_mask = in_seg & (z_above >= 0.32) & (pts_mjcf[:, 2] <= cam_z_seg + 0.45)
 
-        d_left = float(np.percentile(l_pts, 35)) if l_pts.size >= 20 else max(min_half_width_m + 0.15, 0.65)
-        d_right = float(np.percentile(-r_pts, 35)) if r_pts.size >= 20 else max(min_half_width_m + 0.15, 0.65)
-        d_left = max(d_left, min_half_width_m)
-        d_right = max(d_right, min_half_width_m)
+        d_left = _detect_vertical_wall_offset(
+            lat[vert_mask & (lat > 0.0)],
+            z_above[vert_mask & (lat > 0.0)],
+            min_half_width_m=min_half_width_m,
+        )
+        d_right = _detect_vertical_wall_offset(
+            -lat[vert_mask & (lat < 0.0)],
+            z_above[vert_mask & (lat < 0.0)],
+            min_half_width_m=min_half_width_m,
+        )
+        if d_left is None:
+            d_left = max(min_half_width_m + 0.15, 0.65)
+        if d_right is None:
+            d_right = max(min_half_width_m + 0.15, 0.65)
 
-        # Mark points strictly inside the walkable corridor (excluding wall planes)
+        # Keep ground footprint inside the inner corridor between walls
         in_seg_walk = (
-            (proj >= -0.35)
-            & (proj <= seg_l + 0.35)
-            & (lat >= -(d_right - 0.06))
-            & (lat <= (d_left - 0.06))
+            (proj >= -0.25)
+            & (proj <= seg_l + 0.25)
+            & (lat >= -(d_right - 0.03))
+            & (lat <= (d_left - 0.03))
         )
         in_walkable |= in_seg_walk
 
@@ -277,14 +396,15 @@ def _segment_corridor_and_walls(
                 "fwd": fwd,
                 "left": left,
                 "seg_l": seg_l,
-                "d_left": d_left,
-                "d_right": d_right,
+                "d_left": float(d_left),
+                "d_right": float(d_right),
+                "floor_min": floor_min,
                 "yaw": float(np.arctan2(fwd[1], fwd[0])),
             }
         )
 
-    # Fallback if trajectory was stationary
     if not seg_records:
+        f_med = float(valid_cams[0, 2] - 1.15)
         seg_records.append(
             {
                 "a": valid_cams[0],
@@ -294,10 +414,12 @@ def _segment_corridor_and_walls(
                 "seg_l": 1.0,
                 "d_left": 0.75,
                 "d_right": 0.75,
+                "floor_min": f_med,
                 "yaw": 0.0,
             }
         )
         nearest_cam_z[:] = valid_cams[0, 2]
+        nearest_floor_z[:] = f_med
         min_dist_sq[:] = np.sum((pts_mjcf[:, :2] - valid_cams[0, :2]) ** 2, axis=1)
         in_walkable = min_dist_sq <= (0.75 ** 2)
 
@@ -305,16 +427,18 @@ def _segment_corridor_and_walls(
     for idx, seg in enumerate(seg_records):
         a, b = seg["a"], seg["b"]
         mid_xy = 0.5 * (a[:2] + b[:2])
-        floor_z = min(float(a[2]), float(b[2])) - 1.15
-        wz = floor_z + 0.5 * wall_height_m
+        wz = float(seg["floor_min"]) + 0.5 * wall_height_m
         quat = _yaw_quat_wxyz(seg["yaw"])
-        half_len = 0.5 * seg["seg_l"] + 0.05
+        half_len = 0.5 * seg["seg_l"] + 0.03
 
         for side_name, sign, offset in (("left", 1.0, seg["d_left"]), ("right", -1.0, seg["d_right"])):
             center_xy = mid_xy + sign * (offset + 0.5 * wall_thickness_m) * seg["left"]
-            # Skip any wall box that encroaches on another valid camera position (e.g. tight 90-deg turn)
-            min_cam_dist = float(np.min(np.linalg.norm(valid_cams[:, :2] - center_xy[None, :], axis=1)))
-            if min_cam_dist < 0.35:
+            # Check full box span against valid camera positions so walls never cross landings
+            sample_s = np.linspace(-half_len, half_len, 5)
+            box_pts = center_xy[None, :] + sample_s[:, None] * seg["fwd"][None, :]
+            diffs = valid_cams[:, None, :2] - box_pts[None, :, :]
+            min_cam_dist = float(np.min(np.linalg.norm(diffs, axis=2)))
+            if min_cam_dist < 0.34:
                 continue
             walls.append(
                 {
@@ -327,7 +451,7 @@ def _segment_corridor_and_walls(
                 }
             )
 
-    return in_walkable, nearest_cam_z, walls
+    return in_walkable, nearest_cam_z, nearest_floor_z, walls
 
 
 def _rasterize_hfield(
@@ -381,13 +505,39 @@ def _rasterize_hfield(
         r, c = divmod(int(cell), ncol)
         grid[r, c] = float(np.percentile(sorted_z[s:e], 20))
 
-    # Nearest-neighbor fill for missing holes using EDT
-    missing = np.isnan(grid)
-    if np.all(missing):
+    # Reject isolated single-cell spikes before hole filling
+    observed = ~np.isnan(grid)
+    if np.all(~observed):
         raise ValueError("Rasterized hfield grid has no populated cells")
-    if np.any(missing):
-        _, nearest_rc = distance_transform_edt(missing, return_indices=True)
-        grid[missing] = grid[nearest_rc[0][missing], nearest_rc[1][missing]]
+    obs_dist, nearest_rc = distance_transform_edt(~observed, return_indices=True)
+    filled_nn = grid.copy()
+    filled_nn[~observed] = grid[nearest_rc[0][~observed], nearest_rc[1][~observed]]
+
+    med = median_filter(filled_nn, size=3, mode="nearest")
+    spike = observed & (np.abs(grid - med) > 0.22)
+    grid[spike] = np.nan
+    observed = ~np.isnan(grid)
+    if np.all(~observed):
+        grid = filled_nn
+        observed = np.ones_like(grid, dtype=bool)
+        obs_dist = np.zeros_like(grid, dtype=np.float64)
+    else:
+        obs_dist, nearest_rc = distance_transform_edt(~observed, return_indices=True)
+
+    # Smooth normalized Gaussian diffusion for exterior voids -> eliminates Voronoi freeze streaks
+    mask_f = observed.astype(np.float64)
+    val_f = np.where(observed, grid, 0.0)
+    num_near = gaussian_filter(val_f, sigma=1.8, mode="nearest")
+    den_near = np.maximum(gaussian_filter(mask_f, sigma=1.8, mode="nearest"), 1e-8)
+    smooth_near = num_near / den_near
+
+    num_far = gaussian_filter(val_f, sigma=5.5, mode="nearest")
+    den_far = np.maximum(gaussian_filter(mask_f, sigma=5.5, mode="nearest"), 1e-8)
+    smooth_far = num_far / den_far
+
+    alpha = np.clip((obs_dist - 1.5) / 4.5, 0.0, 1.0)
+    void_fill = (1.0 - alpha) * smooth_near + alpha * smooth_far
+    grid[~observed] = void_fill[~observed]
 
     z_p1, z_p99 = np.percentile(grid, [0.5, 99.5])
     grid = np.clip(grid, z_p1, z_p99)
@@ -566,7 +716,7 @@ def run_stage2_terrain(
             for j in jump_idx:
                 leveled_frames[int(j)]["pose_jump"] = True
 
-    in_corridor, nearest_cam_z, walls = _segment_corridor_and_walls(
+    in_corridor, nearest_cam_z, nearest_floor_z, walls = _segment_corridor_and_walls(
         pts_mjcf=pts_mjcf,
         cam_pos=cam_pos,
         valid_pose_mask=valid_pose_mask,
@@ -577,11 +727,17 @@ def run_stage2_terrain(
     # Strip ceilings / high walls above camera headroom + margin
     below_ceiling = pts_mjcf[:, 2] <= (nearest_cam_z + ceiling_clearance_m)
     if level_info["is_staircase"]:
-        # For staircases, keep walkable treads/landings inside corridor below ceiling
-        ground_mask = in_corridor & below_ceiling & (pts_mjcf[:, 2] <= nearest_cam_z - 0.05)
+        # Keep only walkable stair treads/landings tightly hugging local floor envelope
+        ground_mask = (
+            in_corridor
+            & below_ceiling
+            & (pts_mjcf[:, 2] >= nearest_floor_z - 0.22)
+            & (pts_mjcf[:, 2] <= nearest_floor_z + max(0.26, ground_band_m))
+            & (pts_mjcf[:, 2] <= nearest_cam_z - 0.40)
+        )
     else:
         # For flat alleys/corridors, isolate floor within ground_band_m of local floor envelope
-        local_floor = nearest_cam_z - 1.15
+        local_floor = nearest_floor_z
         floor_candidates = pts_mjcf[in_corridor & below_ceiling & (pts_mjcf[:, 2] < nearest_cam_z - 0.15)]
         if len(floor_candidates) >= 30:
             z_floor_med = float(np.percentile(floor_candidates[:, 2], 15))

@@ -418,13 +418,19 @@ def run_stage3_compile(
     start_c2w = np.asarray(opening[start_idx]["c2w_mjcf"], dtype=np.float64)
     spawn_x = float(start_c2w[0, 3])
     spawn_y = float(start_c2w[1, 3])
-    # Point along trajectory toward the first valid frame >= 0.35 m ahead if available
+    # Point along progressive corridor direction (>= 0.75m ahead, fallback 0.35m)
     spawn_yaw = _yaw_from_c2w(start_c2w)
+    target_xy: tuple[float, float] | None = None
     for nxt in valid_frames[start_idx + 1 :]:
         nx, ny = float(nxt["c2w_mjcf"][0][3]), float(nxt["c2w_mjcf"][1][3])
-        if float(np.hypot(nx - spawn_x, ny - spawn_y)) >= 0.35:
-            spawn_yaw = float(np.arctan2(ny - spawn_y, nx - spawn_x))
+        d_xy = float(np.hypot(nx - spawn_x, ny - spawn_y))
+        if d_xy >= 0.75:
+            target_xy = (nx, ny)
             break
+        if target_xy is None and d_xy >= 0.35:
+            target_xy = (nx, ny)
+    if target_xy is not None:
+        spawn_yaw = float(np.arctan2(target_xy[1] - spawn_y, target_xy[0] - spawn_x))
     spawn_quat = _yaw_quat_wxyz(spawn_yaw)
     alley_floor_z = sample_hfield_height_m(hfield_norm, hfield_geom_pos, hfield_size, spawn_x, spawn_y)
 
@@ -469,8 +475,9 @@ def run_stage3_compile(
         ),
         encoding="utf-8",
     )
+    flat_spawn_x = float(cx - 0.65 * hfield_size[0])
     flat_qpos, flat_ctrl, _ = _compute_ready_keyframe(
-        flat_xml_path, cx, cy, flat_surface_z, [1.0, 0.0, 0.0, 0.0], default_joints, resolved_clearance
+        flat_xml_path, flat_spawn_x, cy, flat_surface_z, [1.0, 0.0, 0.0, 0.0], default_joints, resolved_clearance
     )
     flat_xml_text = _build_scene_xml(
         scene_name=f"{robot}_flat_control",

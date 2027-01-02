@@ -84,28 +84,37 @@ def extract_keyframes(
 
     try:
         cur_idx = 0
+        last_src_idx: int | None = None
+        last_small_gray: np.ndarray | None = None
         for out_idx in range(n_pick):
             start = int(edges[out_idx])
             end = max(int(edges[out_idx + 1]), start + 1)
 
             if blur_filter and (end - start) > 1:
-                best_score = -1.0
-                chosen_idx = start
-                chosen_ts = start / fps
-                chosen_bgr: np.ndarray | None = None
+                min_gap = max(1, (end - start) // 3) if (end - start) >= 4 else 1
+                best_any: tuple[float, int, float, np.ndarray] | None = None
+                best_spaced: tuple[float, int, float, np.ndarray] | None = None
                 while cur_idx < end:
                     ok, frame = cap.read()
                     if not ok:
                         raise RuntimeError(f"Unexpected EOF at frame {cur_idx} while sampling {vid}")
                     score = _sharpness_score(frame)
-                    if chosen_bgr is None or score > best_score:
-                        best_score = score
-                        chosen_idx = cur_idx
-                        chosen_ts = cur_idx / fps
-                        chosen_bgr = frame
+                    ts_cur = cur_idx / fps
+                    if best_any is None or score > best_any[0]:
+                        best_any = (score, cur_idx, ts_cur, frame)
+
+                    spaced_ok = last_src_idx is None or (cur_idx - last_src_idx) >= min_gap
+                    motion_ok = True
+                    if last_small_gray is not None and (end - start) >= 4:
+                        cur_small = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (96, 54))
+                        motion_ok = float(np.mean(np.abs(cur_small.astype(np.float32) - last_small_gray))) >= 1.5
+                    if spaced_ok and motion_ok and (best_spaced is None or score > best_spaced[0]):
+                        best_spaced = (score, cur_idx, ts_cur, frame)
                     cur_idx += 1
-                assert chosen_bgr is not None
-                src_idx, ts_s, bgr = chosen_idx, chosen_ts, chosen_bgr
+
+                chosen = best_spaced if best_spaced is not None else best_any
+                assert chosen is not None
+                best_score, src_idx, ts_s, bgr = chosen
             else:
                 target_idx = start + (end - start) // 2
                 while cur_idx < target_idx:
@@ -124,6 +133,8 @@ def extract_keyframes(
                         break
                     cur_idx += 1
 
+            last_src_idx = int(src_idx)
+            last_small_gray = cv2.resize(cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY), (96, 54)).astype(np.float32)
             resized = _resize_patch_aligned(bgr, max_short_edge=max_short_edge, patch_size=14)
             fname = f"frame_{out_idx:04d}.png"
             out_file = out_path / fname
